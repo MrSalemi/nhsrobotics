@@ -704,8 +704,8 @@ def test_register_force_replaces_a_number():
             return 0, "-f failed:\n%s" % proc.stdout[-400:]
         if _robots(roster) != [("3", MAC_B), ("7", new_nano)]:
             return 0, "roster reads %s" % _robots(roster)
-        if "Replacing bot 7" not in proc.stdout:
-            return 0, "did not say what it replaced"
+        if "Bot 7 was the robot with MAC %s" % MAC_A not in proc.stdout:
+            return 0, "did not say what it replaced:\n%s" % proc.stdout
         return 1, ""
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -724,6 +724,9 @@ def test_register_force_moves_a_robot():
             return 0, "-f failed:\n%s" % proc.stdout[-400:]
         if _robots(roster) != [("3", MAC_B), ("8", MAC_A)]:
             return 0, "roster reads %s" % _robots(roster)
+        if ("This robot was bot 7. It is now bot 8. "
+                "Bot 7 is removed from the roster.") not in proc.stdout:
+            return 0, "did not say it dropped bot 7:\n%s" % proc.stdout
         return 1, ""
     finally:
         shutil.rmtree(folder, ignore_errors=True)

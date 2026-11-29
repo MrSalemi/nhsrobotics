@@ -116,10 +116,10 @@ if [ "$HAS_NUMBER" = "$MAC" ]; then
 fi
 if [ "$FORCE" = true ]; then
     if [ -n "$HAS_NUMBER" ]; then
-        echo "Replacing bot $NUMBER: was $HAS_NUMBER."
+        echo "Bot $NUMBER was the robot with MAC $HAS_NUMBER. It is now this robot, $MAC."
     fi
     if [ -n "$HAS_MAC" ]; then
-        echo "Dropping bot $HAS_MAC: that was this robot."
+        echo "This robot was bot $HAS_MAC. It is now bot $NUMBER. Bot $HAS_MAC is removed from the roster."
     fi
     # Keep every entry except this number and this robot.
     ENTRIES="$(printf '%s\n' "$ENTRIES" \
