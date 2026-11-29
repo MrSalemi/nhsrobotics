@@ -108,12 +108,25 @@ class SuperBot:
         Found by looking up this robot's MAC address in ROSTER, from the
         roster.py that initialize_robot.sh puts on every robot. Looked up
         the first time it is asked for, then remembered.
+
+        A robot missing from the roster gets a warning every time it
+        asks, so the student brings it to be registered.
         """
         if not self._bot_number_known:
+            self._mac = self._read_mac()
             self._bot_number = self.lookup_bot_number(
-                self._read_mac(), self._load_roster())
+                self._mac, self._load_roster())
             self._bot_number_known = True
+        if self._bot_number is None:
+            self._warn(
+                "This robot (%s) is not registered. Bring it to Mr. Salemi "
+                "to register it." % self._mac)
         return self._bot_number
+
+    @staticmethod
+    def _warn(message):
+        """Print a warning. A method of its own so the tests can catch it."""
+        print("WARNING: " + message)
 
     @staticmethod
     def lookup_bot_number(mac, roster):

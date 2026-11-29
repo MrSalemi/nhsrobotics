@@ -430,12 +430,38 @@ def test_get_bot_number_reads_once():
 
 
 def test_get_bot_number_unknown_robot():
-    """A robot missing from the roster gets None, and keeps getting it."""
+    """A robot missing from the roster gets None, and a warning every time.
+
+    The warning sends the student to Mr. Salemi, so it must not go quiet
+    after the first call.
+    """
+    warnings = []
     sb = _bare_superbot(FakeAlvik())
     sb._read_mac = lambda: "00:00:00:00:00:00"
     sb._load_roster = lambda: {7: MAC_A}
-    if sb.get_bot_number() is not None or sb.get_bot_number() is not None:
+    sb._warn = warnings.append
+    if any(sb.get_bot_number() is not None for _ in range(3)):
         return 0, "an unknown robot got a number"
+    if len(warnings) != 3:
+        return 0, "%d warnings for three calls, not three" % len(warnings)
+    if "00:00:00:00:00:00" not in warnings[0]:
+        return 0, "the warning does not name the MAC: %s" % warnings[0]
+    if "Mr. Salemi" not in warnings[0]:
+        return 0, "the warning does not say who registers it: %s" % warnings[0]
+    return 1, ""
+
+
+def test_known_robot_gets_no_warning():
+    """A robot in the roster is not warned about."""
+    warnings = []
+    sb = _bare_superbot(FakeAlvik())
+    sb._read_mac = lambda: MAC_A
+    sb._load_roster = lambda: {7: MAC_A}
+    sb._warn = warnings.append
+    if sb.get_bot_number() != 7:
+        return 0, "bot 7 was not found"
+    if warnings:
+        return 0, "a robot in the roster got a warning: %s" % warnings[0]
     return 1, ""
 
 

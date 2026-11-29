@@ -46,8 +46,10 @@ def main():
                     regression_host.test_lookup_bot_number)
     runner.run_test("Host: bot number is read once",
                     regression_host.test_get_bot_number_reads_once)
-    runner.run_test("Host: unknown robot has no number",
+    runner.run_test("Host: unknown robot is warned every time",
                     regression_host.test_get_bot_number_unknown_robot)
+    runner.run_test("Host: known robot gets no warning",
+                    regression_host.test_known_robot_gets_no_warning)
     runner.run_test("Host: missing roster is empty",
                     regression_host.test_missing_roster_is_empty)
     runner.run_test("Host: MAC written like record_mac.sh",
