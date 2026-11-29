@@ -1,4 +1,4 @@
-"""Tests for nhs_lib that need no hardware. V05
+"""Tests for nhs_lib that need no hardware. V06
 
 Same (status, message) contract as the other regression_*.py modules, so
 RegressionRunner reports them the same way:
@@ -41,7 +41,7 @@ def _stub_micropython_modules():
     return True
 
 
-_stub_micropython_modules()
+ON_HOST = _stub_micropython_modules()
 
 from nhs_robotics.superbot import SuperBot          # noqa: E402
 from nhs_robotics.gamepad import RobotGamepad       # noqa: E402
@@ -377,4 +377,117 @@ def test_follow_line_no_kick_after_reset():
     return 1, ""
 
 
-print("Loaded regression_host.py V05")
+MAC_A = "e4:b0:63:ae:5c:bc"
+MAC_B = "dc:da:0c:21:7f:d8"
+
+
+def test_lookup_bot_number():
+    """The roster's number for a MAC, None for a MAC it does not have."""
+    roster = {7: MAC_A, 12: MAC_B}
+    if SuperBot.lookup_bot_number(MAC_B, roster) != 12:
+        return 0, "did not find bot 12"
+    if SuperBot.lookup_bot_number(MAC_A.upper(), roster) != 7:
+        return 0, "upper-case MAC did not match"
+    if SuperBot.lookup_bot_number("00:00:00:00:00:00", roster) is not None:
+        return 0, "an unknown MAC got a number"
+    if SuperBot.lookup_bot_number(MAC_A, {}) is not None:
+        return 0, "an empty roster gave a number"
+    return 1, ""
+
+
+class _FakeRosterModule:
+    ROSTER = {7: MAC_A, 12: MAC_B}
+
+
+def test_get_bot_number_reads_once():
+    """get_bot_number() looks the robot up once, then remembers.
+
+    Uses the real _load_roster(), with a fake roster module in place of
+    the file, and a fake MAC in place of the radio.
+    """
+    reads = []
+
+    def fake_mac():
+        reads.append(1)
+        return MAC_B
+
+    saved = sys.modules.get("roster")
+    sys.modules["roster"] = _FakeRosterModule
+    try:
+        sb = _bare_superbot(FakeAlvik())
+        sb._read_mac = fake_mac
+        answers = [sb.get_bot_number() for _ in range(3)]
+    finally:
+        if saved is None:
+            del sys.modules["roster"]
+        else:
+            sys.modules["roster"] = saved
+    if answers != [12, 12, 12]:
+        return 0, "get_bot_number() gave %s" % answers
+    if len(reads) != 1:
+        return 0, "read the MAC %d times, not once" % len(reads)
+    return 1, ""
+
+
+def test_get_bot_number_unknown_robot():
+    """A robot missing from the roster gets None, and keeps getting it."""
+    sb = _bare_superbot(FakeAlvik())
+    sb._read_mac = lambda: "00:00:00:00:00:00"
+    sb._load_roster = lambda: {7: MAC_A}
+    if sb.get_bot_number() is not None or sb.get_bot_number() is not None:
+        return 0, "an unknown robot got a number"
+    return 1, ""
+
+
+def test_missing_roster_is_empty():
+    """No roster.py on the robot means an empty roster, not a crash."""
+    if not ON_HOST:
+        return 2, "needs the laptop: the robot has a real roster.py"
+    saved = sys.modules.get("roster")
+    sys.modules["roster"] = None        # makes the import fail
+    try:
+        roster = SuperBot._load_roster()
+    except ImportError:
+        return 0, "a missing roster.py raised ImportError"
+    finally:
+        if saved is None:
+            del sys.modules["roster"]
+        else:
+            sys.modules["roster"] = saved
+    if roster != {}:
+        return 0, "a missing roster.py gave %r" % roster
+    return 1, ""
+
+
+def test_read_mac_matches_record_mac():
+    """The MAC is written the way record_mac.sh writes it."""
+    if not ON_HOST:
+        return 2, "needs the laptop: fakes the radio"
+
+    class _WLAN:
+        def __init__(self, interface):
+            pass
+
+        def config(self, key):
+            # 0x0c has a leading zero, which "%x" would drop.
+            return bytes([0xdc, 0xda, 0x0c, 0x21, 0x7f, 0xd8])
+
+    class _Network:
+        STA_IF = 0
+        WLAN = _WLAN
+
+    saved = sys.modules.get("network")
+    sys.modules["network"] = _Network
+    try:
+        mac = SuperBot._read_mac()
+    finally:
+        if saved is None:
+            del sys.modules["network"]
+        else:
+            sys.modules["network"] = saved
+    if mac != MAC_B:
+        return 0, "_read_mac() gave %r, not %r" % (mac, MAC_B)
+    return 1, ""
+
+
+print("Loaded regression_host.py V06")

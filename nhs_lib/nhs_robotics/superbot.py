@@ -26,6 +26,11 @@ class SuperBot:
     # means that sensor sees black.
     LINE_THRESHOLD = 200
 
+    # The bot number, once get_bot_number() has looked it up. The flag
+    # is separate because None is a real answer: not in the roster.
+    _bot_number = None
+    _bot_number_known = False
+
     def __init__(self, alvik):
         self.alvik = alvik
 
@@ -97,6 +102,52 @@ class SuperBot:
         """Distance in cm to the nearest thing in front of the robot."""
         return self.closest_valid(self.alvik.get_distance())
 
+    def get_bot_number(self):
+        """The number printed on this robot, or None if it is not known.
+
+        Found by looking up this robot's MAC address in ROSTER, from the
+        roster.py that initialize_robot.sh puts on every robot. Looked up
+        the first time it is asked for, then remembered.
+        """
+        if not self._bot_number_known:
+            self._bot_number = self.lookup_bot_number(
+                self._read_mac(), self._load_roster())
+            self._bot_number_known = True
+        return self._bot_number
+
+    @staticmethod
+    def lookup_bot_number(mac, roster):
+        """The number roster gives for mac, or None if it has none."""
+        mac = mac.lower()
+        for number, entry in roster.items():
+            if entry.lower() == mac:
+                return number
+        return None
+
+    @staticmethod
+    def _read_mac():
+        """This robot's MAC as aa:bb:cc:dd:ee:ff, the way the roster has it.
+
+        The same address init_bot/record_mac.sh recorded.
+        """
+        import network
+        wlan = network.WLAN(network.STA_IF)
+        try:
+            raw = wlan.config('mac')
+        except OSError:
+            wlan.active(True)
+            raw = wlan.config('mac')
+        return ':'.join('%02x' % b for b in raw)
+
+    @staticmethod
+    def _load_roster():
+        """ROSTER from roster.py, or an empty one if the file is missing."""
+        try:
+            from roster import ROSTER
+        except ImportError:
+            return {}
+        return ROSTER
+
     def get_yaw(self):
         try:
             return self.alvik.get_orientation()[2]
@@ -160,4 +211,4 @@ class SuperBot:
         """
         self.ui.update_display(line1, line2, line3)
 
-print("Loaded superbot.py V04")
+print("Loaded superbot.py V05")

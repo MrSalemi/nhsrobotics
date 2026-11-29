@@ -47,6 +47,16 @@ def main():
                     regression_host.test_follow_line_no_kick_after_reset)
     runner.run_test("Host: Missing HuskyLens is not an error",
                     regression_host.test_missing_huskylens_is_not_an_error)
+    runner.run_test("Host: bot number lookup",
+                    regression_host.test_lookup_bot_number)
+    runner.run_test("Host: bot number is read once",
+                    regression_host.test_get_bot_number_reads_once)
+    runner.run_test("Host: unknown robot has no number",
+                    regression_host.test_get_bot_number_unknown_robot)
+    runner.run_test("Host: missing roster is empty",
+                    regression_host.test_missing_roster_is_empty)
+    runner.run_test("Host: MAC written like record_mac.sh",
+                    regression_host.test_read_mac_matches_record_mac)
     runner.run_test("Logic: Calculate Approach Vector", regression_logic.test_calculate_approach_vector, bot)
     runner.run_test("Logic: Logging", regression_logic.test_logging, bot)
     runner.run_test("Logic: LineFollower PID", regression_line_follower.test_line_follower_logic, bot)

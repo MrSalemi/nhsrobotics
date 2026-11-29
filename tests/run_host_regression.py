@@ -1,6 +1,6 @@
 # tests/run_host_regression.py
 #
-# The laptop half of the regression suite. V03
+# The laptop half of the regression suite. V04
 #
 #     python3 tests/run_host_regression.py
 #
@@ -42,6 +42,16 @@ def main():
                     regression_host.test_follow_line_no_kick_after_reset)
     runner.run_test("Host: Missing HuskyLens is not an error",
                     regression_host.test_missing_huskylens_is_not_an_error)
+    runner.run_test("Host: bot number lookup",
+                    regression_host.test_lookup_bot_number)
+    runner.run_test("Host: bot number is read once",
+                    regression_host.test_get_bot_number_reads_once)
+    runner.run_test("Host: unknown robot has no number",
+                    regression_host.test_get_bot_number_unknown_robot)
+    runner.run_test("Host: missing roster is empty",
+                    regression_host.test_missing_roster_is_empty)
+    runner.run_test("Host: MAC written like record_mac.sh",
+                    regression_host.test_read_mac_matches_record_mac)
 
     print("\n--- Running Robot Sync Tests ---")
     import regression_initbot
@@ -73,6 +83,22 @@ def main():
                     regression_initbot.test_firmware_reports_a_flash_that_did_not_finish)
     runner.run_test("Firmware: sourcing does not kill the shell",
                     regression_initbot.test_firmware_sourcing_does_not_kill_the_shell)
+    runner.run_test("Roster: needs a bot number",
+                    regression_initbot.test_mac_needs_a_bot_number)
+    runner.run_test("Roster: recorded in number order",
+                    regression_initbot.test_mac_is_recorded_in_number_order)
+    runner.run_test("Roster: same robot twice is fine",
+                    regression_initbot.test_mac_same_robot_twice_is_fine)
+    runner.run_test("Roster: refuses a number already taken",
+                    regression_initbot.test_mac_refuses_a_number_already_taken)
+    runner.run_test("Roster: refuses a robot already recorded",
+                    regression_initbot.test_mac_refuses_a_robot_already_recorded)
+    runner.run_test("Roster: no robot means no change",
+                    regression_initbot.test_mac_no_robot_means_no_change)
+    runner.run_test("Roster: sourcing does not kill the shell",
+                    regression_initbot.test_mac_sourcing_does_not_kill_the_shell)
+    runner.run_test("Roster: a module of number to MAC",
+                    regression_initbot.test_mac_roster_is_a_module_with_int_keys)
 
     print("\n--- Running Guide Tests ---")
     import regression_guides
