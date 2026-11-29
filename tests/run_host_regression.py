@@ -1,6 +1,6 @@
 # tests/run_host_regression.py
 #
-# The laptop half of the regression suite. V02
+# The laptop half of the regression suite. V03
 #
 #     python3 tests/run_host_regression.py
 #
@@ -63,6 +63,16 @@ def main():
                     regression_initbot.test_every_script_parses_under_bash)
     runner.run_test("Sync: the real source trees are intact",
                     regression_initbot.test_the_real_source_trees_are_intact)
+    runner.run_test("Firmware: needs a file name",
+                    regression_initbot.test_firmware_needs_a_file_name)
+    runner.run_test("Firmware: refuses a missing file",
+                    regression_initbot.test_firmware_refuses_a_missing_file)
+    runner.run_test("Firmware: copies, flashes, cleans, resets",
+                    regression_initbot.test_firmware_copies_flashes_cleans_and_resets)
+    runner.run_test("Firmware: reports a flash that did not finish",
+                    regression_initbot.test_firmware_reports_a_flash_that_did_not_finish)
+    runner.run_test("Firmware: sourcing does not kill the shell",
+                    regression_initbot.test_firmware_sourcing_does_not_kill_the_shell)
 
     print("\n--- Running Guide Tests ---")
     import regression_guides

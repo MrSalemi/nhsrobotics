@@ -1,6 +1,7 @@
-# tests/regression_initbot.py -- the robot sync scripts. V01
+# tests/regression_initbot.py -- the robot sync scripts. V02
 #
-# Laptop-side tests for init_bot/initialize_robot.sh. No robot: mpremote
+# Laptop-side tests for init_bot/initialize_robot.sh and
+# init_bot/update_firmware.sh. No robot: mpremote
 # is replaced with a stub on PATH that records having been called, which
 # is how these prove WHEN a check runs and not merely that it exists.
 #
@@ -305,4 +306,152 @@ def test_the_real_source_trees_are_intact():
         return 0, ("dangling links, so a sync would delete these off a "
                    "robot: %s -- run: git submodule update --init "
                    "--recursive" % ", ".join(relative))
+    return 1, ""
+
+
+# --- update_firmware.sh ---
+
+FIRMWARE_SCRIPT = os.path.join(REPO, "init_bot", "update_firmware.sh")
+
+# Records every call, one per line. "run" prints DONE, the line the
+# library's flasher prints when it finishes, unless FLASH_FAILS is set.
+FLASH_STUB = """#!/bin/sh
+echo "$@" >> "$MPREMOTE_MARKER"
+if [ "$1" = "run" ] && [ -z "$FLASH_FAILS" ]; then
+    echo "STM32 FOUND"
+    echo "DONE"
+fi
+exit 0
+"""
+
+
+def _flash(args, fails=False, sourced=False):
+    """Run update_firmware.sh with a stub mpremote.
+
+    Returns (proc, calls), where calls is the list of mpremote argument
+    lines in the order they were made.
+    """
+    bindir = tempfile.mkdtemp()
+    marker = os.path.join(bindir, "called.log")
+    stub = os.path.join(bindir, "mpremote")
+    try:
+        with open(stub, "w") as handle:
+            handle.write(FLASH_STUB)
+        os.chmod(stub, 0o755)
+
+        env = dict(os.environ)
+        env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
+        env["MPREMOTE_MARKER"] = marker
+        if fails:
+            env["FLASH_FAILS"] = "1"
+
+        quoted = " ".join("'%s'" % arg for arg in args)
+        if sourced:
+            command = ["bash", "-c",
+                       ". '%s' %s >/dev/null 2>&1\necho ALIVE\n"
+                       % (FIRMWARE_SCRIPT, quoted)]
+        else:
+            command = ["bash", FIRMWARE_SCRIPT] + list(args)
+        proc = subprocess.run(command, env=env, capture_output=True,
+                              text=True, timeout=60)
+        calls = []
+        if os.path.exists(marker):
+            with open(marker) as handle:
+                calls = [line.strip() for line in handle if line.strip()]
+        return proc, calls
+    finally:
+        shutil.rmtree(bindir, ignore_errors=True)
+
+
+def _fake_bin():
+    handle, path = tempfile.mkstemp(suffix=".bin")
+    os.write(handle, b"firmware")
+    os.close(handle)
+    return path
+
+
+def test_firmware_needs_a_file_name():
+    """No argument: say how to use it, and never touch the robot."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    proc, calls = _flash([])
+    if proc.returncode == 0:
+        return 0, "succeeded with no file name"
+    if calls:
+        return 0, "called mpremote with no file name: %s" % calls
+    if "Usage" not in proc.stdout:
+        return 0, "no usage line printed"
+    return 1, ""
+
+
+def test_firmware_refuses_a_missing_file():
+    """A typo in the file name must stop before the robot is touched."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    proc, calls = _flash(["/no/such/firmware.bin"])
+    if proc.returncode == 0:
+        return 0, "succeeded with a file that does not exist"
+    if calls:
+        return 0, "called mpremote for a missing file: %s" % calls
+    return 1, ""
+
+
+def test_firmware_copies_flashes_cleans_and_resets():
+    """The four mpremote steps, in order, with the file the user named."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    if not os.path.exists(os.path.join(
+            REPO, "libs_on_github", "arduino-alvik-mpy", "examples",
+            "flash_firmware.py")):
+        return 2, "arduino-alvik-mpy submodule not checked out"
+    path = _fake_bin()
+    try:
+        proc, calls = _flash([path])
+        if proc.returncode != 0:
+            return 0, "failed on a good flash:\n%s" % proc.stdout[-600:]
+        if len(calls) != 4:
+            return 0, "expected 4 mpremote calls, got %s" % calls
+        if calls[0] != "fs cp %s :firmware.bin" % path:
+            return 0, "first call should copy the file: %s" % calls[0]
+        if not (calls[1].startswith("run ")
+                and calls[1].endswith("examples/flash_firmware.py")):
+            return 0, "second call should run the flasher: %s" % calls[1]
+        if calls[2] != "fs rm :firmware.bin":
+            return 0, "third call should delete the copy: %s" % calls[2]
+        if calls[3] != "reset":
+            return 0, "last call should reset: %s" % calls[3]
+        return 1, ""
+    finally:
+        os.remove(path)
+
+
+def test_firmware_reports_a_flash_that_did_not_finish():
+    """No DONE from the flasher means failure, and no reset after it."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    if not os.path.exists(os.path.join(
+            REPO, "libs_on_github", "arduino-alvik-mpy", "examples",
+            "flash_firmware.py")):
+        return 2, "arduino-alvik-mpy submodule not checked out"
+    path = _fake_bin()
+    try:
+        proc, calls = _flash([path], fails=True)
+        if proc.returncode == 0:
+            return 0, "reported success when the flasher never said DONE"
+        if "reset" in calls:
+            return 0, "reset the robot after a failed flash"
+        if "did not finish" not in proc.stdout:
+            return 0, "the failure was not explained"
+        return 1, ""
+    finally:
+        os.remove(path)
+
+
+def test_firmware_sourcing_does_not_kill_the_shell():
+    """`. ./update_firmware.sh` with no file must not close the terminal."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    proc, _ = _flash([], sourced=True)
+    if "ALIVE" not in proc.stdout:
+        return 0, "the calling shell died; a sourced exit closed it"
     return 1, ""

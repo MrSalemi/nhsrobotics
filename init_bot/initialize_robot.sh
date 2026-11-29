@@ -123,7 +123,7 @@ if [ -n "$BROKEN_LINKS" ]; then
     echo "       git submodule update --init --recursive"
     echo ""
     echo "   The objects are normally already in .git, so that works with"
-    echo "   no network -- which matters at school, where GitHub is blocked."
+    echo "   no network."
     exit 1
 fi
 echo "   - all resolve"

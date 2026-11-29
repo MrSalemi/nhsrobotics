@@ -89,8 +89,8 @@ courses and lists `robotics` twice.
 Nothing per-session. Per *machine*, the guide pipeline needs `node`, `soffice`
 (LibreOffice), `pdftoppm` (Poppler), `mpremote`, the **Carlito** font, and
 `~/vaults/shared/node_modules` from one `npm install`. Both of Ray's Macs were
-brought to matching versions on 2026-08-30. **The school network blocks npm and
-GitHub**, so anything needing a download has to happen at home.
+brought to matching versions on 2026-08-30. **The school network blocks npm**, so `npm install` has to happen at home.
+GitHub is not blocked for Ray at school (Ray, 2026-11-29).
 
 Full list with verified versions, and why each is needed, is in
 [shared/TOOLS.md](shared/TOOLS.md) §3. Check any machine with:
