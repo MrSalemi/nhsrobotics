@@ -1,7 +1,7 @@
-# tests/regression_initbot.py -- the robot sync scripts. V04
+# tests/regression_initbot.py -- the robot sync scripts. V07
 #
 # Laptop-side tests for init_bot/initialize_robot.sh,
-# init_bot/update_firmware.sh and init_bot/record_mac.sh. No robot: mpremote
+# init_bot/update_firmware.sh and init_bot/register_bot.sh. No robot: mpremote
 # is replaced with a stub on PATH that records having been called, which
 # is how these prove WHEN a check runs and not merely that it exists.
 #
@@ -457,9 +457,9 @@ def test_firmware_sourcing_does_not_kill_the_shell():
     return 1, ""
 
 
-# --- record_mac.sh ---
+# --- register_bot.sh ---
 
-MAC_SCRIPT = os.path.join(REPO, "init_bot", "record_mac.sh")
+REGISTER_SCRIPT = os.path.join(REPO, "init_bot", "register_bot.sh")
 
 # Answers "mpremote exec" the way a robot does, with a little boot noise
 # and a carriage return, or with nothing useful when FAKE_MAC is empty.
@@ -479,7 +479,7 @@ MAC_B = "e4:b0:63:11:22:33"
 
 
 def _record(args, mac, roster, sourced=False):
-    """Run record_mac.sh against a stub robot. Returns (proc, called)."""
+    """Run register_bot.sh against a stub robot. Returns (proc, called)."""
     bindir = tempfile.mkdtemp()
     marker = os.path.join(bindir, "called.log")
     stub = os.path.join(bindir, "mpremote")
@@ -498,9 +498,9 @@ def _record(args, mac, roster, sourced=False):
         if sourced:
             command = ["bash", "-c",
                        ". '%s' %s >/dev/null 2>&1\necho ALIVE\n"
-                       % (MAC_SCRIPT, quoted)]
+                       % (REGISTER_SCRIPT, quoted)]
         else:
-            command = ["bash", MAC_SCRIPT] + list(args)
+            command = ["bash", REGISTER_SCRIPT] + list(args)
         proc = subprocess.run(command, env=env, capture_output=True,
                               text=True, timeout=60)
         return proc, os.path.exists(marker)
@@ -527,10 +527,10 @@ def _roster_dir():
     return folder, os.path.join(folder, "roster.py")
 
 
-def test_mac_needs_a_bot_number():
+def test_register_needs_a_bot_number():
     """No number, or not a number: refuse without touching the robot."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         for args in ([], ["seven"], ["-3"]):
@@ -546,10 +546,10 @@ def test_mac_needs_a_bot_number():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_is_recorded_in_number_order():
+def test_register_is_recorded_in_number_order():
     """Bot 12 then bot 7 gives a file with 7 first, and the right MACs."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         proc, _ = _record(["12"], MAC_B, roster)
@@ -566,10 +566,10 @@ def test_mac_is_recorded_in_number_order():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_same_robot_twice_is_fine():
+def test_register_same_robot_twice_is_fine():
     """Recording the same robot under the same number adds no second line."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         _record(["7"], MAC_A, roster)
@@ -583,10 +583,10 @@ def test_mac_same_robot_twice_is_fine():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_refuses_a_number_already_taken():
+def test_register_refuses_a_number_already_taken():
     """A different robot under a number already used changes nothing."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         _record(["7"], MAC_A, roster)
@@ -600,10 +600,10 @@ def test_mac_refuses_a_number_already_taken():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_refuses_a_robot_already_recorded():
+def test_register_refuses_a_robot_already_recorded():
     """The same robot under a second number changes nothing."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         _record(["7"], MAC_A, roster)
@@ -617,10 +617,10 @@ def test_mac_refuses_a_robot_already_recorded():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_no_robot_means_no_change():
+def test_register_no_robot_means_no_change():
     """No MAC in mpremote's output: fail, and leave the roster alone."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         _record(["7"], MAC_A, roster)
@@ -634,10 +634,10 @@ def test_mac_no_robot_means_no_change():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_sourcing_does_not_kill_the_shell():
-    """`. ./record_mac.sh` with no number must not close the terminal."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+def test_register_sourcing_does_not_kill_the_shell():
+    """`. ./register_bot.sh` with no number must not close the terminal."""
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         proc, _ = _record([], MAC_A, roster, sourced=True)
@@ -648,10 +648,10 @@ def test_mac_sourcing_does_not_kill_the_shell():
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_mac_roster_is_a_module_with_int_keys():
+def test_register_roster_is_a_module_with_int_keys():
     """ROSTER maps whole numbers to MAC strings, in number order."""
-    if not os.path.exists(MAC_SCRIPT):
-        return 2, "record_mac.sh not present"
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
     folder, roster = _roster_dir()
     try:
         _record(["12"], MAC_B, roster)
@@ -663,6 +663,82 @@ def test_mac_roster_is_a_module_with_int_keys():
             return 0, "ROSTER is %r" % found.get("ROSTER")
         if list(found["ROSTER"]) != [7, 12]:
             return 0, "not in number order: %r" % list(found["ROSTER"])
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_register_writes_the_library_roster():
+    """With no ROSTER override, register_bot.sh writes the roster SuperBot reads.
+
+    Read from the script rather than run, so the real roster is never
+    touched by the suite.
+    """
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
+    with open(REGISTER_SCRIPT) as handle:
+        text = handle.read()
+    match = re.search(r'ROSTER="\$\{ROSTER:-\$HERE/([^}]+)\}"', text)
+    if not match:
+        return 0, "no default ROSTER path found in register_bot.sh"
+    default = os.path.normpath(
+        os.path.join(REPO, "init_bot", match.group(1)))
+    wanted = os.path.join(REPO, "nhs_lib", "nhs_robotics", "roster.py")
+    if default != wanted:
+        return 0, "writes %s, but SuperBot reads %s" % (
+            os.path.relpath(default, REPO), os.path.relpath(wanted, REPO))
+    return 1, ""
+
+
+def test_register_force_replaces_a_number():
+    """-f gives a taken number to the plugged-in robot."""
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
+    folder, roster = _roster_dir()
+    try:
+        _record(["3"], MAC_B, roster)
+        _record(["7"], MAC_A, roster)
+        new_nano = "e4:b0:63:99:88:77"
+        proc, _ = _record(["-f", "7"], new_nano, roster)
+        if proc.returncode != 0:
+            return 0, "-f failed:\n%s" % proc.stdout[-400:]
+        if _robots(roster) != [("3", MAC_B), ("7", new_nano)]:
+            return 0, "roster reads %s" % _robots(roster)
+        if "Replacing bot 7" not in proc.stdout:
+            return 0, "did not say what it replaced"
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_register_force_moves_a_robot():
+    """-f on a robot recorded elsewhere drops its old number."""
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
+    folder, roster = _roster_dir()
+    try:
+        _record(["3"], MAC_B, roster)
+        _record(["7"], MAC_A, roster)
+        proc, _ = _record(["-f", "8"], MAC_A, roster)
+        if proc.returncode != 0:
+            return 0, "-f failed:\n%s" % proc.stdout[-400:]
+        if _robots(roster) != [("3", MAC_B), ("8", MAC_A)]:
+            return 0, "roster reads %s" % _robots(roster)
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_register_refusal_names_the_fix():
+    """Without -f, the refusal tells you about -f."""
+    if not os.path.exists(REGISTER_SCRIPT):
+        return 2, "register_bot.sh not present"
+    folder, roster = _roster_dir()
+    try:
+        _record(["7"], MAC_A, roster)
+        proc, _ = _record(["7"], MAC_B, roster)
+        if "-f 7" not in proc.stdout:
+            return 0, "the refusal does not mention -f"
         return 1, ""
     finally:
         shutil.rmtree(folder, ignore_errors=True)

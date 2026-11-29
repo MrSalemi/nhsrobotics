@@ -57,8 +57,10 @@ def main():
                     regression_host.test_known_robot_gets_no_warning)
     runner.run_test("Host: missing roster is empty",
                     regression_host.test_missing_roster_is_empty)
-    runner.run_test("Host: MAC written like record_mac.sh",
-                    regression_host.test_read_mac_matches_record_mac)
+    runner.run_test("Host: MAC written like register_bot.sh",
+                    regression_host.test_read_mac_matches_register_bot)
+    runner.run_test("Host: the real roster is well formed",
+                    regression_host.test_the_real_roster_is_well_formed)
     runner.run_test("Logic: Calculate Approach Vector", regression_logic.test_calculate_approach_vector, bot)
     runner.run_test("Logic: Logging", regression_logic.test_logging, bot)
     runner.run_test("Logic: LineFollower PID", regression_line_follower.test_line_follower_logic, bot)

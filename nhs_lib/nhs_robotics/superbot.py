@@ -106,7 +106,7 @@ class SuperBot:
         """The number printed on this robot, or None if it is not known.
 
         Found by looking up this robot's MAC address in ROSTER, from the
-        roster.py that initialize_robot.sh puts on every robot. Looked up
+        nhs_robotics/roster.py, which ships with the library. Looked up
         the first time it is asked for, then remembered.
 
         A robot missing from the roster gets a warning every time it
@@ -141,7 +141,7 @@ class SuperBot:
     def _read_mac():
         """This robot's MAC as aa:bb:cc:dd:ee:ff, the way the roster has it.
 
-        The same address init_bot/record_mac.sh recorded.
+        The same address init_bot/register_bot.sh recorded.
         """
         import network
         wlan = network.WLAN(network.STA_IF)
@@ -156,7 +156,7 @@ class SuperBot:
     def _load_roster():
         """ROSTER from roster.py, or an empty one if the file is missing."""
         try:
-            from roster import ROSTER
+            from .roster import ROSTER
         except ImportError:
             return {}
         return ROSTER
@@ -224,4 +224,4 @@ class SuperBot:
         """
         self.ui.update_display(line1, line2, line3)
 
-print("Loaded superbot.py V05")
+print("Loaded superbot.py V06")

@@ -52,8 +52,10 @@ def main():
                     regression_host.test_known_robot_gets_no_warning)
     runner.run_test("Host: missing roster is empty",
                     regression_host.test_missing_roster_is_empty)
-    runner.run_test("Host: MAC written like record_mac.sh",
-                    regression_host.test_read_mac_matches_record_mac)
+    runner.run_test("Host: MAC written like register_bot.sh",
+                    regression_host.test_read_mac_matches_register_bot)
+    runner.run_test("Host: the real roster is well formed",
+                    regression_host.test_the_real_roster_is_well_formed)
 
     print("\n--- Running Robot Sync Tests ---")
     import regression_initbot
@@ -86,21 +88,29 @@ def main():
     runner.run_test("Firmware: sourcing does not kill the shell",
                     regression_initbot.test_firmware_sourcing_does_not_kill_the_shell)
     runner.run_test("Roster: needs a bot number",
-                    regression_initbot.test_mac_needs_a_bot_number)
+                    regression_initbot.test_register_needs_a_bot_number)
     runner.run_test("Roster: recorded in number order",
-                    regression_initbot.test_mac_is_recorded_in_number_order)
+                    regression_initbot.test_register_is_recorded_in_number_order)
     runner.run_test("Roster: same robot twice is fine",
-                    regression_initbot.test_mac_same_robot_twice_is_fine)
+                    regression_initbot.test_register_same_robot_twice_is_fine)
     runner.run_test("Roster: refuses a number already taken",
-                    regression_initbot.test_mac_refuses_a_number_already_taken)
+                    regression_initbot.test_register_refuses_a_number_already_taken)
     runner.run_test("Roster: refuses a robot already recorded",
-                    regression_initbot.test_mac_refuses_a_robot_already_recorded)
+                    regression_initbot.test_register_refuses_a_robot_already_recorded)
     runner.run_test("Roster: no robot means no change",
-                    regression_initbot.test_mac_no_robot_means_no_change)
+                    regression_initbot.test_register_no_robot_means_no_change)
     runner.run_test("Roster: sourcing does not kill the shell",
-                    regression_initbot.test_mac_sourcing_does_not_kill_the_shell)
+                    regression_initbot.test_register_sourcing_does_not_kill_the_shell)
     runner.run_test("Roster: a module of number to MAC",
-                    regression_initbot.test_mac_roster_is_a_module_with_int_keys)
+                    regression_initbot.test_register_roster_is_a_module_with_int_keys)
+    runner.run_test("Roster: writes the roster SuperBot reads",
+                    regression_initbot.test_register_writes_the_library_roster)
+    runner.run_test("Roster: -f replaces a number",
+                    regression_initbot.test_register_force_replaces_a_number)
+    runner.run_test("Roster: -f moves a robot",
+                    regression_initbot.test_register_force_moves_a_robot)
+    runner.run_test("Roster: the refusal names -f",
+                    regression_initbot.test_register_refusal_names_the_fix)
 
     print("\n--- Running Guide Tests ---")
     import regression_guides

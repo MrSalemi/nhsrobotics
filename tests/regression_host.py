@@ -1,4 +1,4 @@
-"""Tests for nhs_lib that need no hardware. V06
+"""Tests for nhs_lib that need no hardware. V07
 
 Same (status, message) contract as the other regression_*.py modules, so
 RegressionRunner reports them the same way:
@@ -377,6 +377,9 @@ def test_follow_line_no_kick_after_reset():
     return 1, ""
 
 
+# Where SuperBot finds the roster. A test swaps a fake in under this name.
+ROSTER_MODULE = "nhs_robotics.roster"
+
 MAC_A = "e4:b0:63:ae:5c:bc"
 MAC_B = "dc:da:0c:21:7f:d8"
 
@@ -411,17 +414,17 @@ def test_get_bot_number_reads_once():
         reads.append(1)
         return MAC_B
 
-    saved = sys.modules.get("roster")
-    sys.modules["roster"] = _FakeRosterModule
+    saved = sys.modules.get(ROSTER_MODULE)
+    sys.modules[ROSTER_MODULE] = _FakeRosterModule
     try:
         sb = _bare_superbot(FakeAlvik())
         sb._read_mac = fake_mac
         answers = [sb.get_bot_number() for _ in range(3)]
     finally:
         if saved is None:
-            del sys.modules["roster"]
+            del sys.modules[ROSTER_MODULE]
         else:
-            sys.modules["roster"] = saved
+            sys.modules[ROSTER_MODULE] = saved
     if answers != [12, 12, 12]:
         return 0, "get_bot_number() gave %s" % answers
     if len(reads) != 1:
@@ -469,24 +472,24 @@ def test_missing_roster_is_empty():
     """No roster.py on the robot means an empty roster, not a crash."""
     if not ON_HOST:
         return 2, "needs the laptop: the robot has a real roster.py"
-    saved = sys.modules.get("roster")
-    sys.modules["roster"] = None        # makes the import fail
+    saved = sys.modules.get(ROSTER_MODULE)
+    sys.modules[ROSTER_MODULE] = None        # makes the import fail
     try:
         roster = SuperBot._load_roster()
     except ImportError:
         return 0, "a missing roster.py raised ImportError"
     finally:
         if saved is None:
-            del sys.modules["roster"]
+            del sys.modules[ROSTER_MODULE]
         else:
-            sys.modules["roster"] = saved
+            sys.modules[ROSTER_MODULE] = saved
     if roster != {}:
         return 0, "a missing roster.py gave %r" % roster
     return 1, ""
 
 
-def test_read_mac_matches_record_mac():
-    """The MAC is written the way record_mac.sh writes it."""
+def test_read_mac_matches_register_bot():
+    """The MAC is written the way register_bot.sh writes it."""
     if not ON_HOST:
         return 2, "needs the laptop: fakes the radio"
 
@@ -516,4 +519,25 @@ def test_read_mac_matches_record_mac():
     return 1, ""
 
 
-print("Loaded regression_host.py V06")
+def test_the_real_roster_is_well_formed():
+    """nhs_robotics/roster.py: whole-number keys, one MAC each, no repeats."""
+    try:
+        from nhs_robotics.roster import ROSTER
+    except ImportError:
+        return 0, "nhs_robotics/roster.py is missing"
+    hexdigits = "0123456789abcdef"
+    for number, mac in ROSTER.items():
+        if not isinstance(number, int) or number < 0:
+            return 0, "bot number %r is not a whole number" % (number,)
+        parts = mac.split(":")
+        if len(parts) != 6 or any(
+                len(p) != 2 or any(c not in hexdigits for c in p)
+                for p in parts):
+            return 0, "bot %s has a bad MAC: %r" % (number, mac)
+    macs = list(ROSTER.values())
+    if len(set(macs)) != len(macs):
+        return 0, "the same MAC is recorded under two numbers"
+    return 1, ""
+
+
+print("Loaded regression_host.py V07")

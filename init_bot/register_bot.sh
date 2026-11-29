@@ -1,20 +1,27 @@
 #!/bin/bash
-# record_mac.sh -- add the plugged-in robot's MAC address to the roster,
-# under the bot number printed on the robot.
+# register_bot.sh -- register the plugged-in robot: record its MAC
+# address in the roster, under the bot number printed on the robot.
 #
+# v05 - -f replaces: the number goes to the plugged-in robot, and any
+#       entry that robot already had is dropped.
+# v04 - Renamed from record_mac.sh. Nobody knows what a MAC is; everybody
+#       knows what registering a robot means.
+# v03 - The roster lives in the library, nhs_lib/nhs_robotics/roster.py,
+#       so every robot that has SuperBot has it, whichever tree it was
+#       synced from.
 # v02 - The roster is a Python module, roster.py, holding one dictionary,
 #       ROSTER, from bot number to MAC. A robot imports it instead of
 #       parsing a text file.
 # v01 - First version.
 #
 # Usage:
-#     ./record_mac.sh 7
+#     ./register_bot.sh 7
+#     ./register_bot.sh -f 7     replace whatever bot 7 or this robot had
 #
-# Adds the entry 7: "e4:b0:63:ae:5c:bc" to ROSTER in nhs_robot/roster.py,
-# kept in number order. initialize_robot.sh ships that file to every
-# robot, so each robot can find its own number from its own MAC:
-#
-#     from roster import ROSTER
+# Adds the entry 7: "e4:b0:63:ae:5c:bc" to ROSTER in
+# nhs_lib/nhs_robotics/roster.py, kept in number order. It ships with the
+# library, so sb.get_bot_number() can find this robot's number from its
+# own MAC.
 #
 # The script rewrites the whole file every time, so never edit it by hand.
 #
@@ -23,6 +30,10 @@
 #     the wrong robot plugged in)
 #   * that MAC is already recorded under another number
 # Running it twice on the same robot with the same number is fine.
+#
+# -f replaces instead of refusing. Bot 7 becomes the plugged-in robot
+# (a new Nano, say), and if this robot was recorded under another number,
+# that entry is dropped. It says what it replaced.
 #
 # ROSTER=<path> overrides where the roster lives. The tests use it.
 
@@ -56,8 +67,14 @@ die() {
     exit 1
 }
 
+FORCE=false
+if [ "${1:-}" = "-f" ]; then
+    FORCE=true
+    shift
+fi
+
 if [ $# -ne 1 ]; then
-    echo "Usage: $0 <bot number>"
+    echo "Usage: $0 [-f] <bot number>"
     exit 1
 fi
 
@@ -68,7 +85,7 @@ esac
 NUMBER=$((10#$NUMBER))    # "07" and "7" are the same robot
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROSTER="${ROSTER:-$HERE/nhs_robot/roster.py}"
+ROSTER="${ROSTER:-$HERE/../nhs_lib/nhs_robotics/roster.py}"
 
 command -v mpremote >/dev/null 2>&1 || die "mpremote is not installed"
 
@@ -97,18 +114,31 @@ if [ "$HAS_NUMBER" = "$MAC" ]; then
     echo "Bot $NUMBER is already recorded as $MAC. Nothing to do."
     exit 0
 fi
-[ -z "$HAS_NUMBER" ] || die "bot $NUMBER is already recorded as $HAS_NUMBER, but this robot is $MAC.
-Wrong number, or the wrong robot plugged in? Nothing was changed."
-[ -z "$HAS_MAC" ] || die "this robot ($MAC) is already recorded as bot $HAS_MAC.
-Nothing was changed."
+if [ "$FORCE" = true ]; then
+    if [ -n "$HAS_NUMBER" ]; then
+        echo "Replacing bot $NUMBER: was $HAS_NUMBER."
+    fi
+    if [ -n "$HAS_MAC" ]; then
+        echo "Dropping bot $HAS_MAC: that was this robot."
+    fi
+    # Keep every entry except this number and this robot.
+    ENTRIES="$(printf '%s\n' "$ENTRIES" \
+        | awk -v n="$NUMBER" -v m="$MAC" 'NF && $1 != n && $2 != m')"
+else
+    [ -z "$HAS_NUMBER" ] || die "bot $NUMBER is already recorded as $HAS_NUMBER, but this robot is $MAC.
+Wrong number, or the wrong robot plugged in? Nothing was changed.
+To give bot $NUMBER to this robot, run: $0 -f $NUMBER"
+    [ -z "$HAS_MAC" ] || die "this robot ($MAC) is already recorded as bot $HAS_MAC.
+Nothing was changed. To move it to bot $NUMBER, run: $0 -f $NUMBER"
+fi
 
 # Write the whole module again, robots in number order.
 NEW="$ROSTER.new"
 {
     echo "# roster.py -- bot number to MAC address, for every robot."
     echo "#"
-    echo "# Written by init_bot/record_mac.sh, which rewrites the whole file."
-    echo "# Do not edit by hand: add a robot with ./record_mac.sh <bot number>."
+    echo "# Written by init_bot/register_bot.sh, which rewrites the whole file."
+    echo "# Do not edit by hand: add a robot with ./register_bot.sh <bot number>."
     echo ""
     echo "ROSTER = {"
     {
