@@ -61,6 +61,24 @@ def main():
                     regression_host.test_read_mac_matches_register_bot)
     runner.run_test("Host: the real roster is well formed",
                     regression_host.test_the_real_roster_is_well_formed)
+    runner.run_test("Radio: send lands first try",
+                    regression_host.test_radio_send_first_try)
+    runner.run_test("Radio: send retries until it lands",
+                    regression_host.test_radio_send_retries_until_it_lands)
+    runner.run_test("Radio: send gives up after the timeout",
+                    regression_host.test_radio_send_gives_up_after_the_timeout)
+    runner.run_test("Radio: send refuses bad messages",
+                    regression_host.test_radio_send_refuses_bad_messages)
+    runner.run_test("Radio: receive",
+                    regression_host.test_radio_receive)
+    runner.run_test("Radio: skips a packet that is not text",
+                    regression_host.test_radio_skips_a_packet_that_is_not_text)
+    runner.run_test("Radio: raises real radio errors",
+                    regression_host.test_radio_raises_real_radio_errors)
+    runner.run_test("Radio: SuperBot says to start the radio",
+                    regression_host.test_superbot_radio_needs_starting)
+    runner.run_test("Radio: other bots",
+                    regression_host.test_superbot_other_bots)
     runner.run_test("Logic: Calculate Approach Vector", regression_logic.test_calculate_approach_vector, bot)
     runner.run_test("Logic: Logging", regression_logic.test_logging, bot)
     runner.run_test("Logic: LineFollower PID", regression_line_follower.test_line_follower_logic, bot)

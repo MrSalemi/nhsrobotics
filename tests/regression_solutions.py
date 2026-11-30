@@ -1,4 +1,4 @@
-# tests/regression_solutions.py -- solution-level regression. V05
+# tests/regression_solutions.py -- solution-level regression. V06
 #
 # Runs the real files out of solutions/, unmodified, inside the testbench.
 # Every test returns (status, message) the way the rest of the suite does:
@@ -674,6 +674,227 @@ def test_p10_scaffold_runs():
             return 0, "started on %s: %s" % (pad, status[1])
         if env.plant.distance_travelled_cm > 1.0:
             return 0, "the bare scaffold moved the robot"
+    return 1, ""
+
+
+# --------------------------------------------------------------------------
+# P11 -- Rock Paper Scissors, against a scripted robot on the radio
+# --------------------------------------------------------------------------
+
+P11 = "sol11_rock_paper_scissors.py"
+
+BLUE, YELLOW, MAGENTA = (0, 0, 1), (1, 1, 0), (1, 0, 1)
+GREEN, RED, WHITE = (0, 1, 0), (1, 0, 0), (1, 1, 1)
+
+
+def _run_game(opponent, player, watchdog_ms=120000):
+    from tb.peer import Opponent, PickPlayer      # noqa: F401
+    env = Environment(stimulus=player, peer=opponent,
+                      watchdog_ms=watchdog_ms)
+    env.run(solution(P11))
+    return env
+
+
+def _sent(env):
+    """What the DUT sent the opponent and was told had arrived."""
+    return [args[1] for _, kind, args in env.monitor.transactions
+            if kind == "radio_send" and args[2]]
+
+
+def _screens(env):
+    return env.monitor.display_lines()
+
+
+def _results(env):
+    """Each round's result, from the bottom line of the result screen."""
+    return [line3 for _, _, line3 in _screens(env)
+            if line3 in ("YOU WIN", "YOU LOSE", "TIE")]
+
+
+def _left_led(env):
+    """The left light's colours in order, repeats squeezed out."""
+    colours = []
+    for _, kind, args in env.monitor.transactions:
+        if kind == "led" and args[0] == "left":
+            if not colours or colours[-1] != args[1]:
+                colours.append(args[1])
+    return colours
+
+
+def _finished_cleanly(env):
+    if env.result.error is not None:
+        return 0, "DUT raised %s" % env.result.error
+    if env.result.watchdog:
+        return 0, "never ended; the watchdog stopped it"
+    return 1, ""
+
+
+def _game(picks, their_picks, **opponent_options):
+    from tb.peer import Opponent, PickPlayer
+    opponent = Opponent(picks=their_picks, **opponent_options)
+    return _run_game(opponent, PickPlayer(picks))
+
+
+def test_p11_plays_and_keeps_score():
+    """Four rounds, a win, a loss and two ties: the score and the lights
+    are right, every pick goes out with its round number, and Cancel
+    sends QUIT."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["ROCK", "PAPER", "SCISSORS", "ROCK"],
+                ["SCISSORS", "SCISSORS", "SCISSORS", "ROCK"])
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if _sent(env) != ["1 ROCK", "2 PAPER", "3 SCISSORS", "4 ROCK", "QUIT"]:
+        return 0, "sent %s" % _sent(env)
+    results = _results(env)
+    if results != ["YOU WIN", "YOU LOSE", "TIE", "TIE"]:
+        return 0, "results shown: %s" % results
+    last_score = _screens(env)[-1][0]
+    if last_score != "Me 1 Bot 7: 1":
+        return 0, "final score line %r" % last_score
+    colours = _left_led(env)
+    for colour, name in ((BLUE, "blue"), (YELLOW, "yellow"),
+                         (GREEN, "green"), (RED, "red"), (WHITE, "white")):
+        if colour not in colours:
+            return 0, "the lights were never %s" % name
+    if env.peer.got_quit is not True:
+        return 0, "the opponent was never told the game ended"
+    return 1, ""
+
+
+def test_p11_result_stays_up():
+    """A result stays on the screen for SHOW_MS before the next round."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["ROCK", "ROCK"], ["PAPER", "PAPER"])
+    shown = None
+    for stamp, kind, args in env.monitor.transactions:
+        if kind != "display":
+            continue
+        if args[2] in ("YOU WIN", "YOU LOSE", "TIE"):
+            shown = stamp
+        elif args[1] == "PICKING" and shown is not None:
+            if stamp - shown < 3000:
+                return 0, "the result was up for only %d ms" % (stamp - shown)
+            return _finished_cleanly(env)
+    return 0, "never went from a result back to PICKING"
+
+
+def test_p11_magenta_when_they_picked_first():
+    """The opponent picks while the DUT is still showing the last result.
+    The DUT keeps that pick for the new round, turns magenta, and the
+    round still scores right."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["ROCK", "PAPER", "ROCK"], ["ROCK", "ROCK", "SCISSORS"],
+                delay_ms=-2000)
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if MAGENTA not in _left_led(env):
+        return 0, "never turned magenta"
+    results = _results(env)
+    if results != ["TIE", "YOU WIN", "YOU WIN"]:
+        return 0, "results shown: %s" % results
+    return 1, ""
+
+
+def test_p11_duplicates_are_harmless():
+    """Copies of picks, both ways, change nothing: the DUT is told its
+    first few sends failed, so it sends them again, and every one of the
+    opponent's picks arrives twice."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["ROCK", "PAPER", "SCISSORS"],
+                ["PAPER", "PAPER", "ROCK"], lose_acks=3, send_twice=True)
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    results = _results(env)
+    if results != ["YOU LOSE", "TIE", "YOU LOSE"]:
+        return 0, "results shown: %s" % results
+    if _screens(env)[-1][0] != "Me 0 Bot 7: 2":
+        return 0, "final score line %r" % _screens(env)[-1][0]
+    return 1, ""
+
+
+def test_p11_ignores_other_robots():
+    """Picks from a robot that is not the opponent change nothing."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    from tb.peer import Opponent, PickPlayer
+    # The roster is 3 (the DUT), 5 (a stranger) and 7. The DUT's list
+    # starts on bot 5; one press of Up moves it to 7.
+    opponent = Opponent(picks=["ROCK", "ROCK"], stranger=5)
+    env = _run_game(opponent, PickPlayer(["SCISSORS", "PAPER"], ups=1))
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    results = _results(env)
+    if results != ["YOU LOSE", "YOU WIN"]:
+        return 0, "results shown: %s" % results
+    if any("Bot 5:" in line1 for line1, _, _ in _screens(env)
+           if line1.startswith("Me ")):
+        return 0, "played bot 5 instead of bot 7"
+    return 1, ""
+
+
+def test_p11_opponent_quits():
+    """The opponent sends QUIT: the DUT says so and ends on its own."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    from tb.peer import Opponent, PickPlayer
+    opponent = Opponent(picks=["ROCK", "ROCK", "ROCK"], quit_after=1)
+    env = _run_game(opponent,
+                    PickPlayer(["PAPER", "PAPER", "PAPER"],
+                               quit_after_ms=None))
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if "Bot 7 quit." not in _screens(env)[-1]:
+        return 0, "last screen %s" % (_screens(env)[-1],)
+    if "QUIT" in _sent(env):
+        return 0, "sent QUIT back to a robot that had already quit"
+    return 1, ""
+
+
+def test_p11_opponent_gone():
+    """The opponent never answers: the pick fails after about 2 seconds,
+    and the DUT says the other robot is gone and ends."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    from tb.peer import Opponent, PickPlayer
+    env = _run_game(Opponent(picks=["ROCK"], gone=True),
+                    PickPlayer(["ROCK"], quit_after_ms=None))
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if "Bot 7 is gone." not in _screens(env)[-1]:
+        return 0, "last screen %s" % (_screens(env)[-1],)
+    tries = [stamp for stamp, kind, _ in env.monitor.transactions
+             if kind == "radio_send"]
+    if not tries:
+        return 0, "never tried to send"
+    return 1, ""
+
+
+def test_p11_unregistered_robot_cannot_play():
+    """A robot with no bot number says to see Mr. Salemi and sends
+    nothing."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    from tb.peer import Opponent, PickPlayer
+    env = _run_game(Opponent(dut_bot=None, picks=["ROCK"]),
+                    PickPlayer(["ROCK"]))
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if env.monitor.saw("radio_send"):
+        return 0, "an unregistered robot sent a message"
+    if not any("Mr. Salemi." in line for line in _screens(env)[-1]):
+        return 0, "last screen %s" % (_screens(env)[-1],)
     return 1, ""
 
 

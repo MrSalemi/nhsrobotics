@@ -1,6 +1,6 @@
 # tests/run_solution_regression.py
 #
-# The solution-level regression. V02
+# The solution-level regression. V03
 #
 #     python3 tests/run_solution_regression.py
 #     python3 tests/run_solution_regression.py -v      # coverage report too
@@ -64,6 +64,18 @@ TESTS = [
     ("P10: Center ping-pongs end to end", solutions.test_p10_ping_pong),
     ("P10: the scaffold runs as handed out",
      solutions.test_p10_scaffold_runs),
+
+    ("P11: plays and keeps score", solutions.test_p11_plays_and_keeps_score),
+    ("P11: the result stays up", solutions.test_p11_result_stays_up),
+    ("P11: magenta when they picked first",
+     solutions.test_p11_magenta_when_they_picked_first),
+    ("P11: duplicate picks are harmless",
+     solutions.test_p11_duplicates_are_harmless),
+    ("P11: ignores other robots", solutions.test_p11_ignores_other_robots),
+    ("P11: the opponent quits", solutions.test_p11_opponent_quits),
+    ("P11: the opponent is gone", solutions.test_p11_opponent_gone),
+    ("P11: an unregistered robot cannot play",
+     solutions.test_p11_unregistered_robot_cannot_play),
 
     ("Line: squares up (directed)", solutions.test_line_squares_up_from_one_approach),
     ("Line: squares up (40 generated approaches)",

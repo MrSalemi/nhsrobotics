@@ -1,12 +1,20 @@
+"""SuperBot: the whole robot, in one object, for student programs. V07.
+
+Students make one SuperBot from their ArduinoAlvik and reach everything
+through it: the touch pads, lights, screen, sensors, line following and,
+from P11 on, the radio.
+"""
+
 from machine import Pin, I2C
+
 from qwiic_i2c.micropython_i2c import MicroPythonI2C
-import time
 
 from .peripherals import Button, NanoLED
 from .ui import RobotUI
 from .vision import RobotVision
 from .navigation import RobotNavigation
 from .line_follower import LineFollower
+from .radio import RobotRadio, mac_to_text
 
 # What get_closest_distance() reports when no sensor gives a usable
 # reading. Deliberately larger than any real measurement, so code that
@@ -15,6 +23,7 @@ NO_READING_CM = 999
 
 
 class SuperBot:
+    """The robot's pads, lights, screen, sensors, steering and radio."""
 
     # The robot's own touch pads. Same names, same two methods, as
     # RobotGamepad.held() and RobotGamepad.pressed().
@@ -31,7 +40,11 @@ class SuperBot:
     _bot_number = None
     _bot_number_known = False
 
+    # The radio, once start_radio() has turned it on.
+    radio = None
+
     def __init__(self, alvik):
+        """Build the robot around alvik, an ArduinoAlvik that has begun."""
         self.alvik = alvik
 
         # --- NANO LED SETUP ---
@@ -64,12 +77,12 @@ class SuperBot:
         print("SuperBot Init Complete.")
 
     def _wire_touch(self):
-        """Every pad in TOUCH_NAMES, reachable by name, so students write
-        sb.pressed('ok'). Also kept as btn_up, btn_ok and so on.
+        """Wire every pad in TOUCH_NAMES, so sb.pressed('ok') works.
 
-        Built from TOUCH_NAMES and nothing else, so a pad added to the
-        list is wired everywhere at once. A method of its own so the
-        host tests can run it without the I2C half of the constructor.
+        Each pad is also kept as btn_up, btn_ok and so on. Built from
+        TOUCH_NAMES and nothing else, so a pad added to the list is wired
+        everywhere at once. A method of its own so the host tests can run
+        it without the I2C half of the constructor.
         """
         self._touch = {}
         self._touch_state = {}
@@ -123,6 +136,47 @@ class SuperBot:
                 "to register it." % self._mac)
         return self._bot_number
 
+    def get_other_bots(self):
+        """Every other registered robot's number, smallest first."""
+        mine = self.get_bot_number()
+        return sorted(number for number in self._load_roster()
+                      if number != mine)
+
+    # --- radio: messages to and from other robots ---
+
+    def start_radio(self):
+        """Turn the radio on. Call it once, before send() or receive().
+
+        Call it at the start of the program, so messages from other robots
+        are kept until receive() asks for them.
+        """
+        if self.radio is not None:
+            return
+        self.radio = RobotRadio(self._load_roster())
+        self.radio.start()
+
+    def send(self, bot_number, text):
+        """Send the string text to one robot, by its bot number.
+
+        Returns True once that robot's radio has it. Keeps trying for 2
+        seconds, then returns False: the other robot is off or out of
+        range. If the radio's answer is lost, the message is sent again,
+        so it can arrive twice.
+        """
+        return self._started_radio().send(bot_number, text)
+
+    def receive(self):
+        """The next message: (bot number, text), or None if none is waiting.
+
+        Never waits.
+        """
+        return self._started_radio().receive()
+
+    def _started_radio(self):
+        if self.radio is None:
+            raise RuntimeError("Call sb.start_radio() first.")
+        return self.radio
+
     @staticmethod
     def _warn(message):
         """Print a warning. A method of its own so the tests can catch it."""
@@ -150,7 +204,7 @@ class SuperBot:
         except OSError:
             wlan.active(True)
             raw = wlan.config('mac')
-        return ':'.join('%02x' % b for b in raw)
+        return mac_to_text(raw)
 
     @staticmethod
     def _load_roster():
@@ -162,22 +216,28 @@ class SuperBot:
         return ROSTER
 
     def get_yaw(self):
+        """Return the heading in degrees, or 0.0 if it cannot be read."""
         try:
             return self.alvik.get_orientation()[2]
         except Exception:
             return 0.0
 
     def turn_to_heading(self, target_angle, tolerance=2.0, timeout=5):
-        self.nav.turn_to_heading(target_angle, self.get_yaw, tolerance, timeout)
+        """Turn on the spot until the heading is target_angle."""
+        self.nav.turn_to_heading(target_angle, self.get_yaw, tolerance,
+                                 timeout)
 
     def follow_line(self, base_speed):
+        """Return left and right wheel speeds that follow the line."""
         return self.line.follow(base_speed)
 
     @property
     def line_lost(self):
+        """Return True when no line sensor sees the line."""
         return self.line.line_lost
 
     def reset_line(self):
+        """Clear what the steering remembers about the last line."""
         self.line.reset()
 
     def _check(self, name):
@@ -224,4 +284,5 @@ class SuperBot:
         """
         self.ui.update_display(line1, line2, line3)
 
-print("Loaded superbot.py V06")
+
+print("Loaded superbot.py V07")

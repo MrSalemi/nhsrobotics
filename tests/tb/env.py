@@ -1,4 +1,4 @@
-# tests/tb/env.py -- the environment. V01
+# tests/tb/env.py -- the environment. V02
 #
 # Wires plant, clock, monitor and fakes together, runs one solution file
 # unmodified, and hands back the result.
@@ -58,9 +58,12 @@ class Environment:
     """
 
     def __init__(self, plant=None, stimulus=None, watchdog_ms=60000,
-                 tick_ms=10, start_ticks_ms=0):
+                 tick_ms=10, start_ticks_ms=0, peer=None):
         self.plant = plant or Plant()
         self.stimulus = stimulus
+        # The robot on the other end of the radio, if the project has
+        # one. See tb/peer.py.
+        self.peer = peer
         self.watchdog_ms = watchdog_ms
         self.tick_ms = tick_ms
         self.clock = SimTime(on_advance=self._on_advance,

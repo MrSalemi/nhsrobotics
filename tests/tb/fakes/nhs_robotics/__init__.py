@@ -1,4 +1,4 @@
-# tests/tb/fakes/nhs_robotics/__init__.py -- SuperBot's stand-in. V02
+# tests/tb/fakes/nhs_robotics/__init__.py -- SuperBot's stand-in. V03
 #
 # NOT the real SuperBot. The real one needs I2C, a Qwiic bus and an OLED,
 # none of which exist on a laptop.
@@ -39,6 +39,18 @@ def _real_line_follower(alvik):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.LineFollower(alvik)
+
+def _real_radio_module():
+    """The real radio.py, loaded fresh for this run so that its
+    `import time` picks up the simulated clock. Retries, timeouts and
+    bot-number lookups under test are the library's own."""
+    import importlib.util
+    path = os.path.join(_REAL_LIB, "radio.py")
+    spec = importlib.util.spec_from_file_location("_tb_radio", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 
 try:
     from nhs_robotics.superbot import SuperBot as _RealSuperBot
@@ -124,6 +136,32 @@ class SuperBot:
     def pressed(self, name):
         self._check(name)
         return self._edges[name].is_pressed()
+
+    # --- the radio: the real RobotRadio over the peer's fake link ---
+
+    def get_bot_number(self):
+        return wiring.active().peer.dut_bot
+
+    def get_other_bots(self):
+        mine = self.get_bot_number()
+        return sorted(n for n in wiring.active().peer.roster if n != mine)
+
+    def start_radio(self):
+        peer = wiring.active().peer
+        self.radio = _real_radio_module().RobotRadio(peer.roster, link=peer)
+        self.radio.start()
+
+    def send(self, bot_number, text):
+        delivered = self.radio.send(bot_number, text)
+        wiring.active().monitor.record("radio_send", bot_number, text,
+                                       delivered)
+        return delivered
+
+    def receive(self):
+        message = self.radio.receive()
+        if message is not None:
+            wiring.active().monitor.record("radio_receive", *message)
+        return message
 
     # --- output ---
 

@@ -1,4 +1,4 @@
-"""Tests for nhs_lib that need no hardware. V07
+"""Tests for nhs_lib that need no hardware. V08
 
 Same (status, message) contract as the other regression_*.py modules, so
 RegressionRunner reports them the same way:
@@ -540,4 +540,214 @@ def test_the_real_roster_is_well_formed():
     return 1, ""
 
 
-print("Loaded regression_host.py V07")
+# --- the radio --------------------------------------------------------------
+
+from nhs_robotics import radio as radio_module      # noqa: E402
+
+RADIO_ROSTER = {3: "E4:B0:63:AE:5C:BC", 7: "dc:da:0c:21:7f:d8"}
+BOT_3_RAW = bytes([0xe4, 0xb0, 0x63, 0xae, 0x5c, 0xbc])
+BOT_7_RAW = bytes([0xdc, 0xda, 0x0c, 0x21, 0x7f, 0xd8])
+
+
+class _RadioClock:
+    """Stands in for `time` inside radio.py. sleep_ms moves it on."""
+
+    def __init__(self):
+        self.now = 0
+
+    def ticks_ms(self):
+        return self.now
+
+    def ticks_diff(self, later, earlier):
+        return later - earlier
+
+    def sleep_ms(self, ms):
+        self.now += ms
+
+
+class _FakeLink:
+    """ESPNow's add_peer, send and recv, recorded.
+
+    fails_first: how many sends fail before one succeeds. None means
+    every send fails. raise_first: how many sends raise OSError, the way
+    a full send buffer does.
+    """
+
+    def __init__(self, fails_first=0, raise_first=0, inbox=()):
+        self.fails_first = fails_first
+        self.raise_first = raise_first
+        self.inbox = list(inbox)
+        self.peers = []
+        self.sent = []
+
+    def add_peer(self, mac):
+        if mac in self.peers:
+            raise OSError("ESP_ERR_ESPNOW_EXIST")
+        self.peers.append(mac)
+
+    def send(self, mac, message, sync):
+        self.sent.append((mac, message, sync))
+        if len(self.sent) > 10000:
+            # A send() with no timeout would loop here for ever.
+            raise AssertionError("send() never gave up")
+        if len(self.sent) <= self.raise_first:
+            raise OSError("ESP_ERR_ESPNOW_NO_MEM")
+        if self.fails_first is None:
+            return False
+        return len(self.sent) > self.fails_first + self.raise_first
+
+    def recv(self, timeout_ms):
+        if timeout_ms != 0:
+            raise AssertionError("receive() must never wait")
+        if not self.inbox:
+            return None, None
+        return self.inbox.pop(0)
+
+
+def _with_radio_clock(check):
+    """Run check(clock) with radio.py on a fake clock."""
+    real_time = radio_module.time
+    clock = _RadioClock()
+    radio_module.time = clock
+    try:
+        return check(clock)
+    finally:
+        radio_module.time = real_time
+
+
+def test_radio_send_first_try():
+    """A send to bot 7 goes to bot 7's MAC, as bytes, and waits for it."""
+    def check(clock):
+        link = _FakeLink()
+        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+        if radio.send(7, "1 ROCK") is not True:
+            return 0, "send() did not return True"
+        if link.sent != [(BOT_7_RAW, b"1 ROCK", True)]:
+            return 0, "sent %r" % link.sent
+        if link.peers != [BOT_7_RAW]:
+            return 0, "peers added: %r" % link.peers
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_send_retries_until_it_lands():
+    """Failed tries are repeated, and the peer is added only once."""
+    def check(clock):
+        link = _FakeLink(fails_first=3, raise_first=1)
+        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+        if radio.send(3, "QUIT") is not True:
+            return 0, "gave up although the fifth try worked"
+        if len(link.sent) != 5:
+            return 0, "%d tries, not 5" % len(link.sent)
+        radio.send(3, "QUIT")
+        if link.peers != [BOT_3_RAW]:
+            return 0, "peers added: %r" % link.peers
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_send_gives_up_after_the_timeout():
+    """A robot that never answers: False, after about SEND_TIMEOUT_MS."""
+    def check(clock):
+        link = _FakeLink(fails_first=None)
+        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+        limit = radio_module.RobotRadio.SEND_TIMEOUT_MS
+        try:
+            answer = radio.send(7, "1 ROCK")
+        except AssertionError as exc:
+            return 0, str(exc)
+        if answer is not False:
+            return 0, "send() to a silent robot did not return False"
+        if not limit <= clock.now <= limit + 2 * radio.RETRY_MS:
+            return 0, "gave up after %d ms, not about %d" % (clock.now, limit)
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_send_refuses_bad_messages():
+    """Unknown bot, a number instead of a string, or too long: an error."""
+    def check(clock):
+        radio = radio_module.RobotRadio(RADIO_ROSTER, _FakeLink())
+        cases = [(9, "1 ROCK", ValueError), (7, 3, TypeError),
+                 (7, "x" * 251, ValueError)]
+        for bot, text, error in cases:
+            try:
+                radio.send(bot, text)
+            except error:
+                continue
+            return 0, "send(%r, %r) did not raise %s" % (
+                bot, text if len(str(text)) < 20 else "...", error.__name__)
+        if radio.send(7, "x" * 250) is not True:
+            return 0, "a 250-character message was refused"
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_receive():
+    """Messages come back as (bot number, text); nothing waiting is None."""
+    stranger = bytes([1, 2, 3, 4, 5, 6])
+    link = _FakeLink(inbox=[(BOT_3_RAW, b"2 PAPER"), (stranger, b"HI")])
+    radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+    got = [radio.receive(), radio.receive(), radio.receive()]
+    if got != [(3, "2 PAPER"), (None, "HI"), None]:
+        return 0, "receive() gave %r" % got
+    return 1, ""
+
+
+def test_radio_skips_a_packet_that_is_not_text():
+    """A stray packet that is not text is skipped, not a crash."""
+    link = _FakeLink(inbox=[(BOT_7_RAW, b"\xff\xfe"), (BOT_7_RAW, b"1 ROCK")])
+    radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+    try:
+        got = [radio.receive(), radio.receive()]
+    except UnicodeError:
+        return 0, "a packet that is not text crashed receive()"
+    if got != [None, (7, "1 ROCK")]:
+        return 0, "receive() gave %r" % got
+    return 1, ""
+
+
+class _BrokenLink(_FakeLink):
+    """A link whose send raises a radio error that is not a full buffer."""
+
+    def send(self, mac, message, sync):
+        raise OSError("ESP_ERR_ESPNOW_IF")
+
+
+def test_radio_raises_real_radio_errors():
+    """Only a full buffer is retried. Any other radio error is raised."""
+    def check(clock):
+        radio = radio_module.RobotRadio(RADIO_ROSTER, _BrokenLink())
+        try:
+            radio.send(7, "1 ROCK")
+        except OSError:
+            return 1, ""
+        return 0, "a broken radio looked like a missing robot"
+    return _with_radio_clock(check)
+
+
+def test_superbot_radio_needs_starting():
+    """send() or receive() before start_radio(): say what to do."""
+    sb = _bare_superbot(FakeAlvik())
+    for call in (lambda: sb.send(7, "HI"), sb.receive):
+        try:
+            call()
+        except RuntimeError as exc:
+            if "start_radio" not in str(exc):
+                return 0, "the error does not mention start_radio: %s" % exc
+            continue
+        return 0, "no error before start_radio()"
+    return 1, ""
+
+
+def test_superbot_other_bots():
+    """Every registered robot but this one, smallest number first."""
+    sb = _bare_superbot(FakeAlvik())
+    sb._read_mac = lambda: MAC_B
+    sb._load_roster = lambda: {12: MAC_B, 7: MAC_A, 3: "e4:b0:63:00:00:01"}
+    if sb.get_other_bots() != [3, 7]:
+        return 0, "get_other_bots() gave %r" % sb.get_other_bots()
+    return 1, ""
+
+
+print("Loaded regression_host.py V08")
