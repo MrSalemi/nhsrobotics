@@ -764,6 +764,23 @@ def test_p11_plays_and_keeps_score():
     return 1, ""
 
 
+def test_p11_screens_show_the_picks():
+    """Waiting shows your pick. The result shows both picks and who won."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["PAPER"], ["ROCK"])
+    screens = _screens(env)
+    if not any(line2 == "You: PAPER" and line1.startswith("Me ")
+               for line1, line2, _ in screens):
+        return 0, "the waiting screen never showed 'You: PAPER'"
+    if ("You: PAPER", "Bot 7: ROCK", "YOU WIN") not in screens:
+        return 0, "no result screen with both picks: %s" % (screens,)
+    for line in [line for screen in screens for line in screen]:
+        if len(line) > 16:
+            return 0, "%r is too long for the screen" % line
+    return 1, ""
+
+
 def test_p11_result_stays_up():
     """A result stays on the screen for SHOW_MS before the next round."""
     if not _have(P11):

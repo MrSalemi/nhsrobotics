@@ -1,6 +1,6 @@
 """Project 11: Rock Paper Scissors -- SOLUTION.
 
-Version: V02
+Version: V03
 
 Teacher copy. Students never see it.
 
@@ -216,7 +216,8 @@ try:
                     break
                 current_state = WAITING
                 sb.update_display(score_line(my_wins, their_wins, opponent),
-                                  current_state, "Round " + str(round_number))
+                                  "You: " + my_pick,
+                                  "Round " + str(round_number))
 
         # --- WORK 2: wait for the other robot's pick ---
         # Until WORK 3 is written, show their pick on the screen when it
@@ -231,7 +232,9 @@ try:
                     my_wins = my_wins + 1
                 elif result == LOSE:
                     their_wins = their_wins + 1
-                sb.update_display(score_line(my_wins, their_wins, opponent),
+                # Both picks, then the result. The score is back on the
+                # top line when the next round starts.
+                sb.update_display("You: " + my_pick,
                                   "Bot " + str(opponent) + ": " + their_pick,
                                   result)
 

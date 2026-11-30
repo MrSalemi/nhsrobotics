@@ -66,6 +66,8 @@ TESTS = [
      solutions.test_p10_scaffold_runs),
 
     ("P11: plays and keeps score", solutions.test_p11_plays_and_keeps_score),
+    ("P11: the screens show the picks",
+     solutions.test_p11_screens_show_the_picks),
     ("P11: the result stays up", solutions.test_p11_result_stays_up),
     ("P11: magenta when they picked first",
      solutions.test_p11_magenta_when_they_picked_first),
