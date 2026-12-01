@@ -1,4 +1,4 @@
-# dev/alvik_doctor.py -- why won't alvik.begin() return? V03
+# dev/alvik_doctor.py -- why won't alvik.begin() return? V04
 #
 # Run it in Thonny on the robot that hangs: robot switched ON, USB in,
 # "Run current script". It never calls begin(), and every wait has a time
@@ -56,31 +56,31 @@ SWAP = ("Swap test: put this Nano on a good body, and a good Nano on "
         "this body. The fault follows the broken part.")
 
 ANSWERS = {
-    "OFF_FLAT": "The battery is flat. Charge it and run this again.",
-    "OFF": ("The body never says it is on. Check the switch. If it is on, "
-            "the body has no power or the A6 pin between the Nano and the "
-            "body is open. " + SWAP),
+    "OFF_FLAT": "The body is off and the battery is flat. Charge it.",
+    "OFF": ("The body is off. Turn the switch on and run this again. If the "
+            "switch is on, the body has no power or the A6 pin between the "
+            "Nano and the body is open. " + SWAP),
     "FLICKER": ("The body's 'I am on' line flickers. That is a loose "
                 "connection between the Nano and the body. Reseat the Nano. "
                 "If that fails: " + SWAP),
-    "REFLASH": ("The body chip is alive and the serial line works, but its "
-                "firmware does not answer. Reflash it with "
-                "init_bot/update_firmware.sh. If the flash finishes and this "
-                "verdict comes back, the body board is broken. " + SWAP),
-    "NO_BODY": ("Nothing answers on the serial line, not even the body "
-                "chip's built-in loader. Either the serial or reset pins "
-                "between the Nano and the body are open, or the body chip "
-                "is dead. " + SWAP),
-    "NO_FW_VERSION": ("The body answered but never sent its firmware "
-                      "version. begin() stops with 'Could not get FW "
+    "BODY_SILENT": ("The body is not responding. Its chip is alive (the "
+                    "built-in loader answers), but after a reset the body "
+                    "sends nothing. Reflash it once with "
+                    "init_bot/update_firmware.sh and run this again. The "
+                    "same result after a finished flash means the body "
+                    "board is broken."),
+    "NO_BODY": ("The body does not respond at all, not even its chip's "
+                "built-in loader. The pins between the Nano and the body "
+                "are open, or the body chip is dead. " + SWAP),
+    "NO_FW_VERSION": ("The body responds but never sends its firmware "
+                      "version, so begin() will stop with 'Could not get FW "
                       "version'. Reflash it with "
                       "init_bot/update_firmware.sh."),
-    "OLD_FW": ("The firmware is the wrong version. begin() stops with "
-               "'PLEASE UPDATE ALVIK FIRMWARE'. Flash the required version "
-               "with init_bot/update_firmware.sh."),
-    "OK": ("The body answered the way begin() needs. begin() should "
-           "return on this robot. If it still hangs, look at what runs "
-           "before it (main.py), not at the body."),
+    "OLD_FW": ("The body responds, but its firmware is the wrong version, "
+               "so begin() will stop with 'PLEASE UPDATE ALVIK FIRMWARE'. "
+               "Flash it with init_bot/update_firmware.sh."),
+    "OK": ("This robot is healthy. The body sent everything begin() waits "
+           "for, so begin() will return."),
 }
 
 EXTRAS = {
@@ -379,7 +379,7 @@ def verdict(r):
         return "FLICKER", extras
     if not r["ack"]:
         if r["loader"] is not None or r["heard"]:
-            return "REFLASH", extras
+            return "BODY_SILENT", extras
         return "NO_BODY", extras
     if r["fw"] is None:
         return "NO_FW_VERSION", extras
@@ -399,7 +399,7 @@ def report(r, say=print):
 
 def main():
     clock = Clock()
-    print("Alvik doctor V03")
+    print("Alvik doctor V04")
     report(run(RealHardware(clock), clock))
 
 

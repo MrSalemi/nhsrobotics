@@ -1,4 +1,4 @@
-# tests/regression_doctor.py -- dev/alvik_doctor.py with no robot. V03
+# tests/regression_doctor.py -- dev/alvik_doctor.py with no robot. V04
 #
 # Every test returns (status, message): 1 pass, 0 fail, 2 skip.
 #
@@ -211,12 +211,12 @@ def test_dead_firmware_live_chip():
     answer, _, hw, _ = _doctor(heard=0, ack=False, loader=doc.LOADER_ACK)
     if "loader" not in hw.calls:
         return 0, "never tried the loader"
-    return _expect(answer, "REFLASH")
+    return _expect(answer, "BODY_SILENT")
 
 
 def test_loader_nack_still_means_alive():
     answer, _, _, _ = _doctor(heard=0, ack=False, loader=doc.LOADER_NACK)
-    return _expect(answer, "REFLASH")
+    return _expect(answer, "BODY_SILENT")
 
 
 def test_nothing_answers():
@@ -305,7 +305,7 @@ def test_low_battery_is_reported():
 
 
 def test_every_verdict_has_words():
-    for answer in ("OK", "OFF", "OFF_FLAT", "FLICKER", "REFLASH",
+    for answer in ("OK", "OFF", "OFF_FLAT", "FLICKER", "BODY_SILENT",
                    "NO_BODY", "NO_FW_VERSION", "OLD_FW"):
         if not doc.ANSWERS.get(answer):
             return 0, "%s has no answer text" % answer
