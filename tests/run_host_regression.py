@@ -1,6 +1,6 @@
 # tests/run_host_regression.py
 #
-# The laptop half of the regression suite. V04
+# The laptop half of the regression suite. V05
 #
 #     python3 tests/run_host_regression.py
 #
@@ -129,6 +129,11 @@ def main():
                     regression_initbot.test_register_force_moves_a_robot)
     runner.run_test("Roster: the refusal names -f",
                     regression_initbot.test_register_refusal_names_the_fix)
+
+    print("\n--- Running Alvik Doctor Tests ---")
+    import regression_doctor
+    for name, func in regression_doctor.TESTS:
+        runner.run_test(name, func)
 
     print("\n--- Running Guide Tests ---")
     import regression_guides
