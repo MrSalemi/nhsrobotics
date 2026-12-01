@@ -1,4 +1,4 @@
-# dev/alvik_doctor.py -- why won't alvik.begin() return? V01
+# dev/alvik_doctor.py -- why won't alvik.begin() return? V03
 #
 # Run it in Thonny on the robot that hangs: robot switched ON, USB in,
 # "Run current script". It never calls begin(), and every wait has a time
@@ -29,9 +29,10 @@ UART_RX = 44
 
 FUEL_GAUGE = 0x36
 KNOWN_I2C = {
+    0x2B: "body (a good robot shows it too)",
     0x32: "HuskyLens",
     0x34: "Qwiic buzzer",
-    0x36: "battery fuel gauge (on the body)",
+    0x36: "battery gauge (answers only with the body off)",
     0x3C: "OLED",
     0x3D: "OLED",
 }
@@ -45,7 +46,9 @@ ON_SAMPLE_MS = 50
 LISTEN_MS = 2000
 ACK_MS = 5000
 FW_MS = 5000
+BATTERY_MS = 2000
 LOADER_MS = 1000
+I2C_TIMEOUT_US = 50000
 FLAT_BATTERY = 5
 KEEP_BYTES = 16
 
@@ -62,7 +65,8 @@ ANSWERS = {
                 "If that fails: " + SWAP),
     "REFLASH": ("The body chip is alive and the serial line works, but its "
                 "firmware does not answer. Reflash it with "
-                "init_bot/update_firmware.sh."),
+                "init_bot/update_firmware.sh. If the flash finishes and this "
+                "verdict comes back, the body board is broken. " + SWAP),
     "NO_BODY": ("Nothing answers on the serial line, not even the body "
                 "chip's built-in loader. Either the serial or reset pins "
                 "between the Nano and the body are open, or the body chip "
@@ -86,8 +90,9 @@ EXTRAS = {
                 "it. Unplug every Qwiic cable and run again. Still low: the "
                 "body board or the Nano."),
     "SCAN_FAILED": "The I2C scan failed outright. See the error above.",
-    "NO_GAUGE": ("The battery gauge (0x36) did not answer, so the I2C pins "
-                 "between the Nano and the body are not connecting."),
+    "NO_GAUGE": ("The battery gauge (0x36) did not answer with the body "
+                 "off, so the I2C pins between the Nano and the body are "
+                 "not connecting."),
     "LOW_BATTERY": "The battery is low. Charge it before trusting a result.",
 }
 
@@ -174,13 +179,18 @@ class RealHardware:
     def _i2c(self):
         from machine import I2C
         Pin = self.Pin
-        return I2C(0, scl=Pin(PIN_SCL, Pin.OUT), sda=Pin(PIN_SDA, Pin.OUT))
+        return I2C(0, scl=Pin(PIN_SCL, Pin.OUT), sda=Pin(PIN_SDA, Pin.OUT),
+                   timeout=I2C_TIMEOUT_US)
 
     def scan(self):
         return self._i2c().scan()
 
     def battery_percent(self):
-        """The same read begin() makes while it waits for the switch."""
+        """The read begin() makes while it waits for the switch.
+
+        Body off only. With the body on, the gauge does not answer here and
+        the battery comes over the serial line instead.
+        """
         i2c = self._i2c()
         i2c.writeto(FUEL_GAUGE, bytes([0x06]))
         raw = struct.unpack('h', i2c.readfrom(FUEL_GAUGE, 2))[0]
@@ -230,10 +240,14 @@ class RealHardware:
                 lambda: alvik._fw_version != [None, None, None], fw_ms,
                 self.clock):
             fw = list(alvik._fw_version)
+        battery = None
+        if got_ack and wait_for(lambda: alvik._battery_perc is not None,
+                                BATTERY_MS, self.clock):
+            battery = alvik.get_battery_charge()
         required = list(alvik._required_fw_version)
         alvik.stop()
         self.clock.sleep(300)
-        return got_ack, fw, required
+        return got_ack, fw, required, battery
 
     def loader(self, ms):
         """Start the body chip's built-in loader and send it 0x7F."""
@@ -275,25 +289,33 @@ def run(hw, clock, say=print):
         say("   SDA %d  SCL %d" % (sda, scl))
     r["sda"], r["scl"] = sda, scl
 
-    say("3. I2C scan")
-    try:
-        found = hw.scan()
-    except OSError as e:
-        found = None
-        say("   failed: %s" % e)
-    r["found"] = found
-    for addr in found or []:
-        say("   0x%02X  %s" % (addr, KNOWN_I2C.get(addr, "unknown")))
-    if found == []:
-        say("   nothing answered")
+    # Any I2C transfer waits on the clock line. Held low, it waits forever.
+    r["bus_stuck"] = not (sda and scl)
+    r["found"] = None
+    r["battery"] = None
+    if r["bus_stuck"]:
+        say("3. I2C scan skipped: a line is held low.")
+        say("4. Battery skipped: with the body off it is read over I2C.")
+    else:
+        say("3. I2C scan")
+        try:
+            r["found"] = hw.scan()
+        except OSError as e:
+            say("   failed: %s" % e)
+        for addr in r["found"] or []:
+            say("   0x%02X  %s" % (addr, KNOWN_I2C.get(addr, "unknown")))
+        if r["found"] == []:
+            say("   nothing answered")
 
-    say("4. Battery")
-    try:
-        r["battery"] = hw.battery_percent()
-        say("   %d%%" % r["battery"])
-    except OSError as e:
-        r["battery"] = None
-        say("   could not read: %s" % e)
+        if highs:
+            say("4. Battery: read in step 6, from the body.")
+        else:
+            say("4. Battery")
+            try:
+                r["battery"] = hw.battery_percent()
+                say("   %d%%" % r["battery"])
+            except OSError as e:
+                say("   could not read: %s" % e)
 
     r["heard"] = None
     r["ack"] = None
@@ -310,11 +332,16 @@ def run(hw, clock, say=print):
         say("   first: " + " ".join("%02X" % b for b in first))
 
     say("6. begin()'s handshake, with a time limit")
-    got_ack, fw, required = hw.handshake(ACK_MS, FW_MS)
+    got_ack, fw, required, battery = hw.handshake(ACK_MS, FW_MS)
     r["ack"], r["fw"], r["required"] = got_ack, fw, required
     say("   ack: %s" % ("yes" if got_ack else "NO"))
     if got_ack:
         say("   firmware: %s  needed: %s" % (fw, required))
+        r["battery"] = battery
+        if battery is None:
+            say("   battery: not reported")
+        else:
+            say("   battery: %d%%" % battery)
         return r
 
     say("7. The body chip's built-in loader")
@@ -335,9 +362,11 @@ def verdict(r):
         extras.append("SCL_LOW")
     elif not r["sda"]:
         extras.append("SDA_LOW")
-    if r["found"] is None:
+    if r["bus_stuck"]:
+        pass
+    elif r["found"] is None:
         extras.append("SCAN_FAILED")
-    elif FUEL_GAUGE not in r["found"]:
+    elif FUEL_GAUGE not in r["found"] and r["on_highs"] == 0:
         extras.append("NO_GAUGE")
     battery = r["battery"]
     low = battery is not None and battery < FLAT_BATTERY
@@ -370,7 +399,7 @@ def report(r, say=print):
 
 def main():
     clock = Clock()
-    print("Alvik doctor V01")
+    print("Alvik doctor V03")
     report(run(RealHardware(clock), clock))
 
 

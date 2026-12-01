@@ -1,4 +1,4 @@
-# tests/regression_doctor.py -- dev/alvik_doctor.py with no robot. V01
+# tests/regression_doctor.py -- dev/alvik_doctor.py with no robot. V03
 #
 # Every test returns (status, message): 1 pass, 0 fail, 2 skip.
 #
@@ -45,7 +45,7 @@ class FakeHardware:
     """A robot whose every answer is set by the test."""
 
     def __init__(self, clock, on=True, flicker=False, sda=1, scl=1,
-                 frees=True, found=(0x36, 0x3C), battery=80.0,
+                 frees=True, found=(0x2B, 0x3C), battery=80.0,
                  heard=500, ack=True, fw=(1, 1, 1), loader=None):
         self.clock = clock
         self.on = on
@@ -76,11 +76,13 @@ class FakeHardware:
             self.sda = 1
 
     def scan(self):
+        self.calls.append("scan")
         if self.found is None:
             raise OSError("ETIMEDOUT")
         return list(self.found)
 
     def battery_percent(self):
+        self.calls.append("battery")
         if self.battery is None:
             raise OSError("ENODEV")
         return self.battery
@@ -94,7 +96,7 @@ class FakeHardware:
         self.calls.append("handshake")
         got = doc.wait_for(lambda: self.ack, ack_ms, self.clock)
         fw = list(self.fw) if got and self.fw else None
-        return got, fw, [1, 1, 1]
+        return got, fw, [1, 1, 1], self.battery if got else None
 
     def loader(self, ms):
         self.calls.append("loader")
@@ -235,13 +237,38 @@ def test_no_firmware_version():
     return _expect(answer, "NO_FW_VERSION")
 
 
-def test_missing_fuel_gauge_is_reported():
-    answer, extras, _, _ = _doctor(found=(0x3C,))
-    return _expect(answer, "OK", extras, ["NO_GAUGE"])
+def test_missing_gauge_with_body_off_is_reported():
+    answer, extras, _, _ = _doctor(on=False, found=(0x3C,))
+    return _expect(answer, "OFF", extras, ["NO_GAUGE"])
+
+
+def test_missing_gauge_with_body_on_is_normal():
+    """Ray's good robot, 12/1: body on, scan shows 0x2B and 0x3C only."""
+    answer, extras, _, _ = _doctor(found=(0x2B, 0x3C))
+    return _expect(answer, "OK", extras, [])
+
+
+def test_body_on_battery_comes_from_the_body():
+    """With the body on the gauge gives ENODEV; never read it over I2C."""
+    answer, extras, hw, lines = _doctor(battery=64.0)
+    if "battery" in hw.calls:
+        return 0, "read the battery over I2C with the body on"
+    if not any("64%" in line for line in lines):
+        return 0, "the body's battery level was not printed"
+    return _expect(answer, "OK", extras, [])
+
+
+def test_body_off_battery_comes_from_the_gauge():
+    _, _, hw, lines = _doctor(on=False, found=(0x36,), battery=55.0)
+    if "battery" not in hw.calls:
+        return 0, "never read the gauge with the body off"
+    if not any("55%" in line for line in lines):
+        return 0, "the gauge reading was not printed"
+    return 1, ""
 
 
 def test_failed_scan_is_reported():
-    answer, extras, _, _ = _doctor(found=None, battery=None)
+    answer, extras, _, _ = _doctor(found=None)
     return _expect(answer, "OK", extras, ["SCAN_FAILED"])
 
 
@@ -262,6 +289,14 @@ def test_scl_held_low():
     if "unstick" in hw.calls:
         return 0, "clocked a bus whose clock line is held low"
     return _expect(answer, "OK", extras, ["SCL_LOW"])
+
+
+def test_held_bus_is_never_read():
+    """Ray's robot, 12/1: body off and both lines low. The V01 scan hung."""
+    answer, extras, hw, _ = _doctor(on=False, sda=0, scl=0)
+    if "scan" in hw.calls or "battery" in hw.calls:
+        return 0, "used I2C with a line held low"
+    return _expect(answer, "OFF", extras, ["SCL_LOW"])
 
 
 def test_low_battery_is_reported():
@@ -301,11 +336,19 @@ TESTS = [
     ("Doctor: nothing answers", test_nothing_answers),
     ("Doctor: old firmware", test_old_firmware),
     ("Doctor: no firmware version", test_no_firmware_version),
-    ("Doctor: missing fuel gauge", test_missing_fuel_gauge_is_reported),
+    ("Doctor: missing gauge, body off",
+     test_missing_gauge_with_body_off_is_reported),
+    ("Doctor: missing gauge, body on, is normal",
+     test_missing_gauge_with_body_on_is_normal),
+    ("Doctor: body on, battery from the body",
+     test_body_on_battery_comes_from_the_body),
+    ("Doctor: body off, battery from the gauge",
+     test_body_off_battery_comes_from_the_gauge),
     ("Doctor: failed scan", test_failed_scan_is_reported),
     ("Doctor: stuck SDA is freed", test_stuck_sda_is_freed),
     ("Doctor: SDA stays stuck", test_stuck_sda_that_stays_stuck),
     ("Doctor: SCL held low", test_scl_held_low),
+    ("Doctor: held bus is never read", test_held_bus_is_never_read),
     ("Doctor: low battery", test_low_battery_is_reported),
     ("Doctor: every verdict has words", test_every_verdict_has_words),
 ]
