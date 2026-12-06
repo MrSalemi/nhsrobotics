@@ -39,7 +39,11 @@ and deploys material; it reads this file and does not change it. See
 | 2026-11-18 (Wed) | P09 |
 | 2026-11-20 (Fri) | Ray in hospital — no class |
 | 2026-11-24 (Tue) | P09 Sumo Battles |
+| 2026-12-02 (Wed) | P10 Line Racer |
+| 2026-12-04 (Fri) | P10 Line Racer |
+| 2026-12-08 (Tue) | P10 Line Racer |
+| 2026-12-10 (Thu) | P10 Line Racer Due |
 
 Wed 10/7 and Mon 11/9 are Red days with no Robotics entry in the sheet.
 
-Note: tracked events stop after `P09 Sumo Battles` on Tue 11/24. The source sheet has no later-term Robotics entries — Robotics and Advanced Robotics are Semester 1 only and end 2027-01-15, and the column is blank from Wed 12/2 onward (re-cut 2026-11-22).
+Note: tracked events stop after `P10 Line Racer Due` on Thu 12/10. The sheet is blank from Mon 12/14 on, and no project after P10 is built. Robotics and Advanced Robotics are Semester 1 only and end 2027-01-15 (re-cut 2026-12-06).
