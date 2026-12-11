@@ -6,9 +6,14 @@
 #       utilities/flash_firmware.sh does, because that script runs
 #       "python3 -m mpremote", which fails on a Mac whose python3 is
 #       Xcode's, and it breaks under zsh.
+# v02 - With no file named, flashes the newest firmware_X_Y_Z.bin in
+#       init_bot/firmware/, newest by version number.
 #
 # Usage:
-#     ./update_firmware.sh ~/Desktop/firmware_1_1_1.bin
+#     ./update_firmware.sh                  newest in init_bot/firmware/
+#     ./update_firmware.sh some_file.bin    that file
+#
+# FIRMWARE_DIR overrides init_bot/firmware/. The tests use it.
 #
 # The robot must be switched ON. The flasher waits until it is.
 #
@@ -45,15 +50,43 @@ die() {
     exit 1
 }
 
-if [ $# -ne 1 ]; then
-    echo "Usage: $0 <firmware .bin file>"
+# The newest firmware_X_Y_Z.bin in a folder, by version number, so
+# 1_10_0 beats 1_9_0. Prints nothing if there is none.
+newest_firmware() {
+    local best="" best_key="" f name a b c key
+    for f in "$1"/firmware_*_*_*.bin; do
+        [ -f "$f" ] || continue
+        name="$(basename "$f" .bin)"
+        IFS=_ read -r _ a b c <<< "$name"
+        case "$a$b$c" in
+            "" | *[!0-9]*) continue ;;
+        esac
+        key="$(printf '%05d%05d%05d' $((10#$a)) $((10#$b)) $((10#$c)))"
+        if [ -z "$best_key" ] || [ "$key" \> "$best_key" ]; then
+            best_key="$key"
+            best="$f"
+        fi
+    done
+    echo "$best"
+}
+
+if [ $# -gt 1 ]; then
+    echo "Usage: $0 [firmware .bin file]"
     exit 1
 fi
 
-BIN="$1"
-[ -f "$BIN" ] || die "no such file: $BIN"
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FIRMWARE_DIR="${FIRMWARE_DIR:-$HERE/firmware}"
+
+if [ $# -eq 1 ]; then
+    BIN="$1"
+else
+    BIN="$(newest_firmware "$FIRMWARE_DIR")"
+    [ -n "$BIN" ] || die "no file named, and no firmware_X_Y_Z.bin in
+    $FIRMWARE_DIR
+Usage: $0 [firmware .bin file]"
+fi
+[ -f "$BIN" ] || die "no such file: $BIN"
 FLASHER="$HERE/../libs_on_github/arduino-alvik-mpy/examples/flash_firmware.py"
 [ -f "$FLASHER" ] || die "the library's flasher is missing:
     $FLASHER

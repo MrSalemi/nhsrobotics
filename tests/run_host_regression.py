@@ -95,8 +95,18 @@ def main():
                     regression_initbot.test_every_script_parses_under_bash)
     runner.run_test("Sync: the real source trees are intact",
                     regression_initbot.test_the_real_source_trees_are_intact)
-    runner.run_test("Firmware: needs a file name",
-                    regression_initbot.test_firmware_needs_a_file_name)
+    runner.run_test("Firmware: needs a file or a firmware folder",
+                    regression_initbot.test_firmware_needs_a_file_or_a_firmware_folder)
+    runner.run_test("Firmware: refuses two files",
+                    regression_initbot.test_firmware_refuses_two_files)
+    runner.run_test("Firmware: picks the newest in the folder",
+                    regression_initbot.test_firmware_picks_the_newest_in_the_folder)
+    runner.run_test("Firmware: skips a name that is not a version",
+                    regression_initbot.test_firmware_skips_a_name_that_is_not_a_version)
+    runner.run_test("Firmware: a named file beats the folder",
+                    regression_initbot.test_firmware_named_file_beats_the_folder)
+    runner.run_test("Firmware: the folder is init_bot/firmware",
+                    regression_initbot.test_firmware_folder_is_init_bot_firmware)
     runner.run_test("Firmware: refuses a missing file",
                     regression_initbot.test_firmware_refuses_a_missing_file)
     runner.run_test("Firmware: copies, flashes, cleans, resets",

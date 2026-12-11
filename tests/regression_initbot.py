@@ -1,4 +1,4 @@
-# tests/regression_initbot.py -- the robot sync scripts. V07
+# tests/regression_initbot.py -- the robot sync scripts. V08
 #
 # Laptop-side tests for init_bot/initialize_robot.sh,
 # init_bot/update_firmware.sh and init_bot/register_bot.sh. No robot: mpremote
@@ -325,8 +325,11 @@ exit 0
 """
 
 
-def _flash(args, fails=False, sourced=False):
+def _flash(args, fails=False, sourced=False, fw_dir=None):
     """Run update_firmware.sh with a stub mpremote.
+
+    fw_dir stands in for init_bot/firmware/. Left out, it is an empty
+    folder, so no test ever flashes the real firmware by accident.
 
     Returns (proc, calls), where calls is the list of mpremote argument
     lines in the order they were made.
@@ -342,6 +345,7 @@ def _flash(args, fails=False, sourced=False):
         env = dict(os.environ)
         env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
         env["MPREMOTE_MARKER"] = marker
+        env["FIRMWARE_DIR"] = fw_dir or os.path.join(bindir, "no_firmware")
         if fails:
             env["FLASH_FAILS"] = "1"
 
@@ -370,17 +374,118 @@ def _fake_bin():
     return path
 
 
-def test_firmware_needs_a_file_name():
-    """No argument: say how to use it, and never touch the robot."""
+def test_firmware_needs_a_file_or_a_firmware_folder():
+    """No argument and nothing in the folder: say so, touch no robot."""
     if not os.path.exists(FIRMWARE_SCRIPT):
         return 2, "update_firmware.sh not present"
     proc, calls = _flash([])
     if proc.returncode == 0:
-        return 0, "succeeded with no file name"
+        return 0, "succeeded with no file and an empty folder"
     if calls:
-        return 0, "called mpremote with no file name: %s" % calls
-    if "Usage" not in proc.stdout:
-        return 0, "no usage line printed"
+        return 0, "called mpremote with no file: %s" % calls
+    if "Usage" not in proc.stdout or "firmware_X_Y_Z.bin" not in proc.stdout:
+        return 0, "did not say what was missing:\n%s" % proc.stdout
+    return 1, ""
+
+
+def test_firmware_refuses_two_files():
+    """Two arguments is a mistake: say how to use it, touch no robot."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    path = _fake_bin()
+    try:
+        proc, calls = _flash([path, path])
+    finally:
+        os.remove(path)
+    if proc.returncode == 0 or calls or "Usage" not in proc.stdout:
+        return 0, "accepted two files"
+    if "no file named" in proc.stdout:
+        return 0, "treated two files as none"
+    return 1, ""
+
+
+def _have_flasher():
+    return os.path.exists(os.path.join(
+        REPO, "libs_on_github", "arduino-alvik-mpy", "examples",
+        "flash_firmware.py"))
+
+
+def _firmware_folder(names):
+    folder = tempfile.mkdtemp()
+    for name in names:
+        with open(os.path.join(folder, name), "w") as handle:
+            handle.write(name)
+    return folder
+
+
+def test_firmware_picks_the_newest_in_the_folder():
+    """By version number: 1_10_0 is newer than 1_9_0 and 1_2_0."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    if not _have_flasher():
+        return 2, "arduino-alvik-mpy submodule not checked out"
+    folder = _firmware_folder([
+        "firmware_1_1_1.bin", "firmware_1_9_0.bin", "firmware_1_10_0.bin",
+        "firmware_1_2_0.bin", "firmware_0_99_99.bin", "firmware_2_x_0.bin",
+        "notes.txt", "other_9_9_9.bin"])
+    try:
+        proc, calls = _flash([], fw_dir=folder)
+        if proc.returncode != 0:
+            return 0, "failed:\n%s" % proc.stdout[-600:]
+        want = "fs cp %s :firmware.bin" % os.path.join(
+            folder, "firmware_1_10_0.bin")
+        if not calls or calls[0] != want:
+            return 0, "flashed %s" % (calls[:1] or "nothing")
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_firmware_skips_a_name_that_is_not_a_version():
+    """firmware_9_x_0.bin is not a version and must not win."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    if not _have_flasher():
+        return 2, "arduino-alvik-mpy submodule not checked out"
+    folder = _firmware_folder(["firmware_1_1_1.bin", "firmware_9_x_0.bin"])
+    try:
+        proc, calls = _flash([], fw_dir=folder)
+        want = "fs cp %s :firmware.bin" % os.path.join(
+            folder, "firmware_1_1_1.bin")
+        if not calls or calls[0] != want:
+            return 0, "flashed %s\n%s" % (calls[:1] or "nothing",
+                                          proc.stdout[-300:])
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_firmware_named_file_beats_the_folder():
+    """A file named on the command line is the one flashed."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    if not _have_flasher():
+        return 2, "arduino-alvik-mpy submodule not checked out"
+    folder = _firmware_folder(["firmware_9_9_9.bin"])
+    path = _fake_bin()
+    try:
+        proc, calls = _flash([path], fw_dir=folder)
+        if not calls or calls[0] != "fs cp %s :firmware.bin" % path:
+            return 0, "flashed %s" % (calls[:1] or "nothing")
+        return 1, ""
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        os.remove(path)
+
+
+def test_firmware_folder_is_init_bot_firmware():
+    """With no override, the script looks in init_bot/firmware/."""
+    if not os.path.exists(FIRMWARE_SCRIPT):
+        return 2, "update_firmware.sh not present"
+    with open(FIRMWARE_SCRIPT) as handle:
+        text = handle.read()
+    if 'FIRMWARE_DIR="${FIRMWARE_DIR:-$HERE/firmware}"' not in text:
+        return 0, "the default folder is not init_bot/firmware/"
     return 1, ""
 
 
