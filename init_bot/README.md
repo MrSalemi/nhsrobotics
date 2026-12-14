@@ -20,6 +20,19 @@ The initialization process is built around a simple but powerful idea: a local d
 
 ## Scripts
 
+### `setup_bot.sh`
+
+Sets up **one robot** from scratch. It registers the robot under the number printed on it, then syncs `nhs_robot` onto it. Plug in only that robot.
+
+```
+./setup_bot.sh 7                  # register as bot 7, then sync
+./setup_bot.sh -f 7               # replace whatever bot 7 or this robot had
+./setup_bot.sh -c 7               # also wipe /workspace and main.py
+./setup_bot.sh -d phy_robot 7     # sync a different tree
+```
+
+If registering fails, nothing is synced. A new robot changes `nhs_lib/nhs_robotics/roster.py`, so commit it.
+
 ### `initialize_robot.sh`
 
 This is the core script that synchronizes a **single robot**.

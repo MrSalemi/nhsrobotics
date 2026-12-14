@@ -1,6 +1,6 @@
 """Project 11: Rock Paper Scissors -- SOLUTION.
 
-Version: V03
+Version: V04
 
 Teacher copy. Students never see it.
 
@@ -57,12 +57,17 @@ TIE = "TIE"
 # pad is touched. sb.pressed('left') is True only once per touch, which
 # is what you want for a pick: one touch, one pick.
 #
-# HOW TO SEND: sb.send() sends a string to one robot, by its bot number.
-# It returns True once that robot's radio has it. It keeps trying for
-# 2 seconds, then returns False: the other robot is switched off or out
-# of range.
+# if sb.pressed('left'):
+#     my_pick = ROCK
 #
-# delivered = sb.send(opponent, "1 ROCK")
+# HOW TO SEND: sb.send() sends a string to one robot, by its bot
+# number. It returns True once that robot's radio has it. It keeps
+# trying for 2 seconds, then returns False: the other robot is switched
+# off or out of range.
+#
+# message = make_pick_message(round_number, my_pick)
+# if not sb.send(opponent, message):
+#     # The other robot is gone. Say so on the screen, then break.
 
 
 # GIVEN: pick the robot to play against.
@@ -105,7 +110,7 @@ def make_pick_message(round_number, pick):
 
 # GIVEN: take a pick message apart.
 def read_pick_message(text):
-    """Return the round and the pick in a message: '3 ROCK' gives 3, ROCK."""
+    """Return the round and the pick: '3 ROCK' gives 3 and ROCK."""
     round_text, pick = text.split()
     return int(round_text), pick
 
@@ -143,7 +148,7 @@ result = TIE
 shown_at = 0
 
 try:
-    # GIVEN: a robot that is not in the roster cannot play.
+    # GIVEN: a robot that is not registered cannot play.
     me = sb.get_bot_number()
     if me is None:
         sb.update_display("Not registered.", "Bring me to", "Mr. Salemi.")
@@ -173,9 +178,9 @@ try:
         # state, so nothing it sends is missed. Messages from any other
         # robot are skipped.
         #
-        # Stuck on yellow? Look at line 3 on both screens. Different
-        # round numbers, or the two of you picked different bots:
-        # restart both robots.
+        # Stuck waiting? Look at line 3 on both screens. If the round
+        # numbers are different, or you chose the wrong bots, restart
+        # both robots.
         message = sb.receive()
         if message is not None:
             sender, text = message
@@ -185,7 +190,7 @@ try:
                 break
             if sender == opponent:
                 message_round, pick = read_pick_message(text)
-                # A copy of an old pick has an old round number: skip it.
+                # An old copy has an old round number: skip it.
                 if message_round == round_number:
                     # --- WORK 2: keep the other robot's pick ---
                     their_pick = pick
@@ -193,7 +198,7 @@ try:
         # --- WORK 1: wait for this robot's pick, and send it ---
         # Left is rock, Center is paper, Right is scissors.
         if current_state == PICKING:
-            # Blue: waiting for you. Magenta: the other robot has picked.
+            # Blue: waiting for you. Magenta: the other robot picked.
             if their_pick is None:
                 sb.light_both_leds(0, 0, 1)
             else:
@@ -220,8 +225,6 @@ try:
                                   "Round " + str(round_number))
 
         # --- WORK 2: wait for the other robot's pick ---
-        # Until WORK 3 is written, show their pick on the screen when it
-        # arrives, so you can see WORK 2 work.
         elif current_state == WAITING:
             sb.light_both_leds(1, 1, 0)
 

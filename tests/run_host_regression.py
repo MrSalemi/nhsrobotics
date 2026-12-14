@@ -139,6 +139,18 @@ def main():
                     regression_initbot.test_register_force_moves_a_robot)
     runner.run_test("Roster: the refusal names -f",
                     regression_initbot.test_register_refusal_names_the_fix)
+    runner.run_test("Setup: registers, then syncs",
+                    regression_initbot.test_setup_registers_then_syncs)
+    runner.run_test("Setup: passes -f, -c and -d on",
+                    regression_initbot.test_setup_passes_force_clean_and_tree)
+    runner.run_test("Setup: a failed register syncs nothing",
+                    regression_initbot.test_setup_stops_when_register_fails)
+    runner.run_test("Setup: needs exactly one robot",
+                    regression_initbot.test_setup_needs_exactly_one_robot)
+    runner.run_test("Setup: needs a bot number",
+                    regression_initbot.test_setup_needs_a_bot_number)
+    runner.run_test("Setup: sourcing does not kill the shell",
+                    regression_initbot.test_setup_sourcing_does_not_kill_the_shell)
 
     print("\n--- Running Alvik Doctor Tests ---")
     import regression_doctor

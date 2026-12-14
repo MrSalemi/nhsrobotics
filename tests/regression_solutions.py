@@ -915,6 +915,45 @@ def test_p11_unregistered_robot_cannot_play():
     return 1, ""
 
 
+P11_SCAFFOLD = os.path.join(os.path.dirname(os.path.dirname(solution(P11))),
+                            "projects", "p11_rock_paper_scissors.py")
+
+
+class _ChooseThenCancel:
+    """Up once and OK to choose bot 7, then hold Cancel from cancel_ms."""
+
+    def __init__(self, cancel_ms=3000):
+        self.script = [(300, 400, "up"), (600, 700, "ok")]
+        self.cancel_ms = cancel_ms
+
+    def touch(self, name, env):
+        now = env.clock.now_ms
+        for start, end, pad in self.script:
+            if start <= now < end:
+                return name == pad
+        return name == "cancel" and now >= self.cancel_ms
+
+
+def test_p11_scaffold_runs():
+    """The given code in the scaffold runs as handed out: it chooses the
+    other robot, listens, and on Cancel tells it QUIT and ends. With no
+    state yet it sends no pick."""
+    if not os.path.exists(P11_SCAFFOLD):
+        return 2, "scaffold not written yet"
+    from tb.peer import Opponent
+    env = Environment(stimulus=_ChooseThenCancel(),
+                      peer=Opponent(picks=["ROCK"]), watchdog_ms=20000)
+    env.run(P11_SCAFFOLD)
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if _sent(env) != ["QUIT"]:
+        return 0, "the bare scaffold sent %s" % _sent(env)
+    if "You quit." not in _screens(env)[-1]:
+        return 0, "last screen %s" % (_screens(env)[-1],)
+    return 1, ""
+
+
 # --------------------------------------------------------------------------
 # Every solution -- shape checks that need no per-project knowledge
 # --------------------------------------------------------------------------

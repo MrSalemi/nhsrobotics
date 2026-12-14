@@ -1,6 +1,6 @@
-# tests/regression_guides.py -- guide-level regression. V03
+# tests/regression_guides.py -- guide-level regression. V04
 #
-# Every block in P09 and P10 is either a pattern quoted from an
+# Every block in P09, P10 and P11 is either a pattern quoted from an
 # earlier project's guide or given code from the project's own
 # scaffold. P10's follow_line() usage is given as a comment in its
 # scaffold, so a commented-out copy counts as given too. Nothing used to check that the quote still matched
@@ -18,7 +18,7 @@ GUIDES = os.path.join(REPO, "guides")
 PROJECTS = os.path.join(REPO, "projects")
 
 # Guides whose code blocks are all quotes from earlier guides.
-QUOTING_GUIDES = ("p09.md", "p10.md")
+QUOTING_GUIDES = ("p09.md", "p10.md", "p11.md")
 
 _FENCE = re.compile(r"^```.*?$\n(.*?)^```\s*$", re.M | re.S)
 _CAPS_NAME = re.compile(r"`([A-Z][A-Z0-9_]*)`")
@@ -152,4 +152,8 @@ def test_the_checks_can_fail():
                    "alvik.set_wheels_speed(left_speed, right_speed)\n```\n")
     if not quotes_missing_from_earlier_guides("p10.md", wrong_usage):
         return 0, "follow_line() usage the scaffold does not show was not caught"
+    wrong_send = ("```\nif not sb.send(opponent, my_pick):\n"
+                  "    break\n```\n")
+    if not quotes_missing_from_earlier_guides("p11.md", wrong_send):
+        return 0, "send() usage the P11 scaffold does not show was not caught"
     return 1, ""

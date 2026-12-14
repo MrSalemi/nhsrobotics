@@ -78,6 +78,8 @@ TESTS = [
     ("P11: the opponent is gone", solutions.test_p11_opponent_gone),
     ("P11: an unregistered robot cannot play",
      solutions.test_p11_unregistered_robot_cannot_play),
+    ("P11: the scaffold runs as handed out",
+     solutions.test_p11_scaffold_runs),
 
     ("Line: squares up (directed)", solutions.test_line_squares_up_from_one_approach),
     ("Line: squares up (40 generated approaches)",

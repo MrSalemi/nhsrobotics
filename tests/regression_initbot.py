@@ -1,7 +1,8 @@
-# tests/regression_initbot.py -- the robot sync scripts. V08
+# tests/regression_initbot.py -- the robot sync scripts. V09
 #
 # Laptop-side tests for init_bot/initialize_robot.sh,
-# init_bot/update_firmware.sh and init_bot/register_bot.sh. No robot: mpremote
+# init_bot/update_firmware.sh, init_bot/register_bot.sh and
+# init_bot/setup_bot.sh. No robot: mpremote
 # is replaced with a stub on PATH that records having been called, which
 # is how these prove WHEN a check runs and not merely that it exists.
 #
@@ -850,3 +851,147 @@ def test_register_refusal_names_the_fix():
         return 1, ""
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+# --- setup_bot.sh ---
+
+SETUP_SCRIPT = os.path.join(REPO, "init_bot", "setup_bot.sh")
+NHS_ROBOT = os.path.join(REPO, "init_bot", "nhs_robot")
+
+# Answers "mpremote connect list" with FAKE_PORTS robots plugged in.
+PORTS_STUB = """#!/bin/sh
+i=0
+while [ "$i" -lt "${FAKE_PORTS:-0}" ]; do
+    echo "/dev/cu.usbmodem110$i 1234 2341:056b Arduino Nano ESP32"
+    i=$((i + 1))
+done
+exit 0
+"""
+
+# Stands in for register_bot.sh and initialize_robot.sh: logs its name
+# and arguments, and fails when its name is in FAIL.
+STEP_STUB = """#!/bin/sh
+name=$(basename "$0")
+echo "$name $*" >> "$STEP_LOG"
+case " $FAIL " in *" $name "*) exit 1 ;; esac
+exit 0
+"""
+
+
+def _setup(args, ports=1, fail="", sourced=False):
+    """Run setup_bot.sh with stub steps. Returns (proc, steps run)."""
+    bindir = tempfile.mkdtemp()
+    log = os.path.join(bindir, "steps.log")
+    try:
+        for name, body in (("mpremote", PORTS_STUB),
+                           ("register", STEP_STUB),
+                           ("initialize", STEP_STUB)):
+            path = os.path.join(bindir, name)
+            with open(path, "w") as handle:
+                handle.write(body)
+            os.chmod(path, 0o755)
+
+        env = dict(os.environ)
+        env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
+        env["FAKE_PORTS"] = str(ports)
+        env["STEP_LOG"] = log
+        env["FAIL"] = fail
+        env["REGISTER"] = os.path.join(bindir, "register")
+        env["INITIALIZE"] = os.path.join(bindir, "initialize")
+
+        quoted = " ".join("'%s'" % arg for arg in args)
+        if sourced:
+            command = ["bash", "-c",
+                       ". '%s' %s >/dev/null 2>&1\necho ALIVE\n"
+                       "case $- in *e*) echo ERREXIT_LEAKED ;; esac\n"
+                       % (SETUP_SCRIPT, quoted)]
+        else:
+            command = ["bash", SETUP_SCRIPT] + list(args)
+        proc = subprocess.run(command, env=env, capture_output=True,
+                              text=True, timeout=60)
+        steps = []
+        if os.path.exists(log):
+            with open(log) as handle:
+                steps = handle.read().splitlines()
+        return proc, steps
+    finally:
+        shutil.rmtree(bindir, ignore_errors=True)
+
+
+def test_setup_registers_then_syncs():
+    """Register first, then sync nhs_robot to the one port found."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    proc, steps = _setup(["7"])
+    if proc.returncode != 0:
+        return 0, "failed:\n%s" % proc.stdout[-400:]
+    want = ["register 7",
+            "initialize -d %s -p /dev/cu.usbmodem1100" % NHS_ROBOT]
+    if steps != want:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_setup_passes_force_clean_and_tree():
+    """-f goes to register, -c and -d go to the sync."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    proc, steps = _setup(["-f", "-c", "-d", "phy_robot", "7"])
+    if proc.returncode != 0:
+        return 0, "failed:\n%s" % proc.stdout[-400:]
+    tree = os.path.join(REPO, "init_bot", "phy_robot")
+    want = ["register -f 7",
+            "initialize -d %s -p /dev/cu.usbmodem1100 -c" % tree]
+    if steps != want:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_setup_stops_when_register_fails():
+    """A refused registration means nothing is synced."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    proc, steps = _setup(["7"], fail="register")
+    if proc.returncode == 0:
+        return 0, "reported success after register failed"
+    if steps != ["register 7"]:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_setup_needs_exactly_one_robot():
+    """None plugged in, or two: refuse before either step runs."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    for ports in (0, 2):
+        proc, steps = _setup(["7"], ports=ports)
+        if proc.returncode == 0:
+            return 0, "succeeded with %d robots plugged in" % ports
+        if steps:
+            return 0, "ran %s with %d robots plugged in" % (steps, ports)
+    return 1, ""
+
+
+def test_setup_needs_a_bot_number():
+    """No number, a word, or a bad tree: refuse before either step runs."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    for args in ([], ["seven"], ["7", "8"], ["-d", "no_such_tree", "7"]):
+        proc, steps = _setup(args)
+        if proc.returncode == 0:
+            return 0, "succeeded with arguments %s" % args
+        if steps:
+            return 0, "ran %s with arguments %s" % (steps, args)
+    return 1, ""
+
+
+def test_setup_sourcing_does_not_kill_the_shell():
+    """`. ./setup_bot.sh 7` must not close the terminal or leave set -e."""
+    if not os.path.exists(SETUP_SCRIPT):
+        return 2, "setup_bot.sh not present"
+    proc, _ = _setup(["7"], ports=0, sourced=True)
+    if "ALIVE" not in proc.stdout:
+        return 0, "the calling shell died"
+    if "ERREXIT_LEAKED" in proc.stdout:
+        return 0, "set -e was left switched on in the calling shell"
+    return 1, ""
