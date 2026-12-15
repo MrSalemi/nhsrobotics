@@ -47,20 +47,8 @@ def main():
                     regression_host.test_follow_line_no_kick_after_reset)
     runner.run_test("Host: Missing HuskyLens is not an error",
                     regression_host.test_missing_huskylens_is_not_an_error)
-    runner.run_test("Host: bot number lookup",
-                    regression_host.test_lookup_bot_number)
-    runner.run_test("Host: bot number is read once",
-                    regression_host.test_get_bot_number_reads_once)
-    runner.run_test("Host: unknown robot is warned every time",
-                    regression_host.test_get_bot_number_unknown_robot)
-    runner.run_test("Host: known robot gets no warning",
-                    regression_host.test_known_robot_gets_no_warning)
-    runner.run_test("Host: missing roster is empty",
-                    regression_host.test_missing_roster_is_empty)
-    runner.run_test("Host: MAC written like register_bot.sh",
-                    regression_host.test_read_mac_matches_register_bot)
-    runner.run_test("Host: the real roster is well formed",
-                    regression_host.test_the_real_roster_is_well_formed)
+    runner.run_test("Radio: packets are read apart",
+                    regression_host.test_radio_parse_packet)
     runner.run_test("Radio: send lands first try",
                     regression_host.test_radio_send_first_try)
     runner.run_test("Radio: send retries until it lands",
@@ -69,16 +57,36 @@ def main():
                     regression_host.test_radio_send_gives_up_after_the_timeout)
     runner.run_test("Radio: send refuses bad messages",
                     regression_host.test_radio_send_refuses_bad_messages)
+    runner.run_test("Radio: broadcast",
+                    regression_host.test_radio_broadcast)
+    runner.run_test("Radio: broadcast retries a full buffer",
+                    regression_host.test_radio_broadcast_retries_a_full_buffer)
     runner.run_test("Radio: receive",
                     regression_host.test_radio_receive)
-    runner.run_test("Radio: skips a packet that is not text",
-                    regression_host.test_radio_skips_a_packet_that_is_not_text)
+    runner.run_test("Radio: learns who it hears",
+                    regression_host.test_radio_learns_who_it_hears)
+    runner.run_test("Radio: a duplicate number is caught",
+                    regression_host.test_radio_duplicate_number)
+    runner.run_test("Radio: a held message comes out first",
+                    regression_host.test_radio_hold_comes_out_first)
+    runner.run_test("Radio: announce and hello",
+                    regression_host.test_radio_announce_and_hello)
     runner.run_test("Radio: raises real radio errors",
                     regression_host.test_radio_raises_real_radio_errors)
     runner.run_test("Radio: SuperBot says to start the radio",
                     regression_host.test_superbot_radio_needs_starting)
-    runner.run_test("Radio: other bots",
-                    regression_host.test_superbot_other_bots)
+    runner.run_test("Radio: start() sets the mailbox",
+                    regression_host.test_radio_start_sets_the_mailbox)
+    runner.run_test("Radio: SuperBot receive() shows a duplicate",
+                    regression_host.test_superbot_receive_shows_a_duplicate)
+    runner.run_test("Memory: get, put, forget",
+                    regression_host.test_memory_get_put_forget)
+    runner.run_test("Memory: a robot keeps its number",
+                    regression_host.test_superbot_keeps_its_number)
+    runner.run_test("Memory: a robot with no number asks",
+                    regression_host.test_superbot_asks_with_no_number)
+    runner.run_test("Pairing: Up and Down wrap and skip",
+                    regression_host.test_next_bot_wraps_and_skips)
     runner.run_test("Logic: Calculate Approach Vector", regression_logic.test_calculate_approach_vector, bot)
     runner.run_test("Logic: Logging", regression_logic.test_logging, bot)
     runner.run_test("Logic: LineFollower PID", regression_line_follower.test_line_follower_logic, bot)

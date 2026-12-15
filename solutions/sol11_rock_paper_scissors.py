@@ -1,12 +1,12 @@
 """Project 11: Rock Paper Scissors -- SOLUTION.
 
-Version: V05
+Version: V07
 
 Teacher copy. Students never see it.
 
-Two robots play each other over the radio. Each robot picks its opponent
-by bot number, then they play round after round, keeping score on the
-screen, until somebody presses Cancel.
+Two robots play each other over the radio. They pair with sb.pair(),
+then play round after round, keeping score on the screen, until
+somebody presses Cancel.
 
 A pick goes out as one message, the round number and the pick: "3 ROCK".
 The round number lets a robot throw away a copy of an old pick. A robot
@@ -70,38 +70,6 @@ TIE = "TIE"
 #     # The other robot is gone. Say so on the screen, then break.
 
 
-# GIVEN: pick the robot to play against.
-def choose_opponent(me, others):
-    """Return the bot number chosen with Up, Down and OK, or None.
-
-    Up and Down step through the other robots' numbers. OK picks the one
-    on the screen. Cancel gives None.
-    """
-    index = 0
-    shown = -1
-    while True:
-        # Write the screen only when the number on it changes.
-        if index != shown:
-            sb.update_display("I am Bot " + str(me),
-                              "Play Bot " + str(others[index]) + "?",
-                              "Up/Down, then OK")
-            shown = index
-
-        if sb.pressed('ok'):
-            return others[index]
-        if sb.pressed('cancel'):
-            return None
-        if sb.pressed('up'):
-            index = index + 1
-            if index == len(others):
-                index = 0
-        if sb.pressed('down'):
-            index = index - 1
-            if index < 0:
-                index = len(others) - 1
-        time.sleep_ms(20)
-
-
 # GIVEN: build a pick message.
 def make_pick_message(round_number, pick):
     """Return a pick message, like 3 and ROCK making '3 ROCK'."""
@@ -148,17 +116,12 @@ result = TIE
 shown_at = 0
 
 try:
-    # GIVEN: a robot that is not registered cannot play.
-    me = sb.get_bot_number()
-    if me is None:
-        sb.update_display("Not registered.", "Bring me to", "Mr. Salemi.")
-        opponent = None
-    else:
-        # GIVEN: pick the opponent. Cancel here just ends the program.
-        opponent = choose_opponent(me, sb.get_other_bots())
+    # GIVEN: choose the robot to play, and wait until it has chosen this
+    # robot too. Cancel on the choose screen gives None, and the program
+    # ends.
+    opponent = sb.pair("Play")
 
-    # GIVEN: only a robot with an opponent starts the game, so the
-    # "Not registered." screen stays up.
+    # GIVEN: only a robot with an opponent starts the game.
     if opponent is not None:
         # GIVEN: the first state, and its screen.
         current_state = PICKING
@@ -179,8 +142,7 @@ try:
         # robot are skipped.
         #
         # Stuck waiting? Look at line 3 on both screens. If the round
-        # numbers are different, or you chose the wrong bots, restart
-        # both robots.
+        # numbers are different, restart both robots.
         message = sb.receive()
         if message is not None:
             sender, text = message

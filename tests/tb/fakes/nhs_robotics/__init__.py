@@ -1,4 +1,4 @@
-# tests/tb/fakes/nhs_robotics/__init__.py -- SuperBot's stand-in. V03
+# tests/tb/fakes/nhs_robotics/__init__.py -- SuperBot's stand-in. V04
 #
 # NOT the real SuperBot. The real one needs I2C, a Qwiic bus and an OLED,
 # none of which exist on a laptop.
@@ -9,8 +9,11 @@
 # to the real rule shows up here instead of being quietly mirrored. If a
 # fake reimplements the thing under test, it stops being a test.
 
+import importlib
 import os
 import re
+import sys
+import types
 
 from tb import wiring
 
@@ -40,22 +43,61 @@ def _real_line_follower(alvik):
     spec.loader.exec_module(module)
     return module.LineFollower(alvik)
 
-def _real_radio_module():
-    """The real radio.py, loaded fresh for this run so that its
-    `import time` picks up the simulated clock. Retries, timeouts and
-    bot-number lookups under test are the library's own."""
-    import importlib.util
-    path = os.path.join(_REAL_LIB, "radio.py")
-    spec = importlib.util.spec_from_file_location("_tb_radio", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+
+class _RealRadioModules:
+    """radio.py, pairing.py and memory.py from the real library.
+
+    Loaded fresh for each run as one package, so that their `import
+    time` picks up the simulated clock and pairing's DuplicateBot is
+    radio's. Retries, timeouts, pairing and the duplicate screen under
+    test are the library's own.
+    """
+
+    def __init__(self):
+        for name in [n for n in sys.modules
+                     if n == "_tb_nhs" or n.startswith("_tb_nhs.")]:
+            del sys.modules[name]
+        package = types.ModuleType("_tb_nhs")
+        package.__path__ = [_REAL_LIB]
+        sys.modules["_tb_nhs"] = package
+        self.radio = importlib.import_module("_tb_nhs.radio")
+        self.pairing = importlib.import_module("_tb_nhs.pairing")
+        self.memory = importlib.import_module("_tb_nhs.memory")
+
+
+def _real_max_bots():
+    """MAX_BOTS as the real superbot.py sets it, read from the source."""
+    with open(os.path.join(_REAL_LIB, "superbot.py")) as handle:
+        found = re.search(r"^\s*MAX_BOTS\s*=\s*(\d+)", handle.read(), re.M)
+    return int(found.group(1))
+
+
+class _PeerNVS:
+    """esp32.NVS, kept on the peer so a test can set the DUT's number."""
+
+    def get_i32(self, key):
+        store = wiring.active().peer.dut_nvs
+        if key not in store:
+            raise OSError("ESP_ERR_NVS_NOT_FOUND")
+        return store[key]
+
+    def set_i32(self, key, value):
+        wiring.active().peer.dut_nvs[key] = value
+
+    def erase_key(self, key):
+        store = wiring.active().peer.dut_nvs
+        if key not in store:
+            raise OSError("ESP_ERR_NVS_NOT_FOUND")
+        del store[key]
+
+    def commit(self):
+        pass
 
 
 try:
     from nhs_robotics.superbot import SuperBot as _RealSuperBot
     _closest_valid = _RealSuperBot.closest_valid
-except Exception:                                    # pragma: no cover
+except ImportError:                                   # pragma: no cover
     def _closest_valid(readings):
         usable = [r for r in readings if r is not None and r > 0]
         return min(usable) if usable else 999
@@ -71,6 +113,11 @@ class NanoLED:
     def set_rgb(self, red, green, blue):
         self.rgb = (red, green, blue)
         wiring.active().monitor.record("nano_led", self.rgb)
+
+    def set_color(self, red, green, blue):
+        """0 or 1 for each, as the real one takes them."""
+        self.set_rgb(255 if red else 0, 255 if green else 0,
+                     255 if blue else 0)
 
     def off(self):
         self.set_rgb(0, 0, 0)
@@ -137,19 +184,33 @@ class SuperBot:
         self._check(name)
         return self._edges[name].is_pressed()
 
-    # --- the radio: the real RobotRadio over the peer's fake link ---
+    # --- the radio: the real library over the peer's fake link ---
+
+    MAX_BOTS = _real_max_bots()
+    radio = None
+
+    def _library(self):
+        if not hasattr(self, "_modules"):
+            self._modules = _RealRadioModules()
+            self.memory = self._modules.memory.RobotMemory(_PeerNVS())
+        return self._modules
 
     def get_bot_number(self):
-        return wiring.active().peer.dut_bot
-
-    def get_other_bots(self):
-        mine = self.get_bot_number()
-        return sorted(n for n in wiring.active().peer.roster if n != mine)
+        return self._library().pairing.bot_number(self)
 
     def start_radio(self):
-        peer = wiring.active().peer
-        self.radio = _real_radio_module().RobotRadio(peer.roster, link=peer)
+        radio_module = self._library().radio
+        self.radio = radio_module.RobotRadio(self.get_bot_number(),
+                                             link=wiring.active().peer)
         self.radio.start()
+
+    def choose_bot(self, word):
+        return self._library().pairing.choose_bot(self, word)
+
+    def pair(self, word="Play"):
+        if self.radio is None:
+            raise RuntimeError("Call sb.start_radio() first.")
+        return self._library().pairing.pair(self, word)
 
     def send(self, bot_number, text):
         delivered = self.radio.send(bot_number, text)
@@ -157,8 +218,12 @@ class SuperBot:
                                        delivered)
         return delivered
 
+    def broadcast(self, text):
+        self.radio.broadcast(text)
+        wiring.active().monitor.record("radio_broadcast", text)
+
     def receive(self):
-        message = self.radio.receive()
+        message = self._library().pairing.receive(self)
         if message is not None:
             wiring.active().monitor.record("radio_receive", *message)
         return message

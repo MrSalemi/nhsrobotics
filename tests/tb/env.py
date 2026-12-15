@@ -1,4 +1,4 @@
-# tests/tb/env.py -- the environment. V02
+# tests/tb/env.py -- the environment. V03
 #
 # Wires plant, clock, monitor and fakes together, runs one solution file
 # unmodified, and hands back the result.
@@ -26,6 +26,16 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 # aside for the run, or `from nhs_robotics import SuperBot` inside the DUT
 # picks up the real one and immediately reaches for I2C.
 SHADOWED = ("arduino_alvik", "nhs_robotics", "time")
+
+
+# How long after the watchdog holds Cancel the run is stopped outright.
+# A DUT can sit in a loop that never reads Cancel -- the duplicate-number
+# screen does, on purpose -- and a test of that must still end.
+HARD_STOP_MS = 10000
+
+
+class HardStop(BaseException):
+    """Raised into a DUT that ignored the watchdog's Cancel."""
 
 
 class RunResult:
@@ -84,6 +94,9 @@ class Environment:
             remaining -= slice_ms
         if self.clock.now_ms >= self.watchdog_ms:
             self.forced_cancel = True
+        if self.clock.now_ms >= self.watchdog_ms + HARD_STOP_MS:
+            raise HardStop("still running %d ms after the watchdog"
+                           % HARD_STOP_MS)
 
     # ---------- stimulus ----------
 

@@ -831,3 +831,24 @@ noted, a decision affects both repos.
     or when the guide names a constant no scaffold defines. P09 broke
     silently on 10/20 when P08 changed under it; this is the check that
     would have caught it. — 2026-10-22
+
+64. **Robots keep their own bot number and find each other over the
+    radio. The roster is gone.** *(affects `robotics`: `nhs_lib`,
+    `init_bot`, P11, tests.)* Adding a robot used to mean re-syncing
+    every robot. Now each robot keeps its number in its ESP32's NVS;
+    one with none asks "Which bot am I?", and only
+    `init_bot/set_bot_number.sh` changes it after that. Every packet
+    carries the sender's number, so robots learn each other's addresses
+    from what they hear. The library has two ways to talk:
+    `pair()` + `send()` for one partner (P11), and `broadcast()` for
+    everyone (aerobics, fireflies); `receive()` serves both and never
+    filters. 20 bots. No watchdog. A duplicate number shows a screen and
+    flashes the Nano LED until the program stops. Full design and the
+    decided list: `docs/radio_connection.md`.
+
+    **Paths not taken.** Sharing the roster between robots over the
+    radio (copies that disagree). A dynamic list of robots on the choose
+    screen (it changes under the cursor). Announcing for the whole game
+    (needless traffic). A watchdog heartbeat (traffic, and a slow
+    partner looks dead). P11 on `broadcast()` (one missed pick freezes
+    both robots). — 2026-12-15

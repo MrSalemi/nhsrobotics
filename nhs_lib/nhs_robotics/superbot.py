@@ -1,4 +1,4 @@
-"""SuperBot: the whole robot, in one object, for student programs. V07.
+"""SuperBot: the whole robot, in one object, for student programs. V08.
 
 Students make one SuperBot from their ArduinoAlvik and reach everything
 through it: the touch pads, lights, screen, sensors, line following and,
@@ -14,7 +14,9 @@ from .ui import RobotUI
 from .vision import RobotVision
 from .navigation import RobotNavigation
 from .line_follower import LineFollower
-from .radio import RobotRadio, mac_to_text
+from .radio import RobotRadio
+from .memory import RobotMemory
+from . import pairing
 
 # What get_closest_distance() reports when no sensor gives a usable
 # reading. Deliberately larger than any real measurement, so code that
@@ -35,13 +37,14 @@ class SuperBot:
     # means that sensor sees black.
     LINE_THRESHOLD = 200
 
-    # The bot number, once get_bot_number() has looked it up. The flag
-    # is separate because None is a real answer: not in the roster.
-    _bot_number = None
-    _bot_number_known = False
+    # How many robots the class has. Bot numbers run from 1 to this.
+    MAX_BOTS = 20
 
     # The radio, once start_radio() has turned it on.
     radio = None
+
+    # Whole numbers kept through a restart, once something asks for one.
+    _memory = None
 
     def __init__(self, alvik):
         """Build the robot around alvik, an ArduinoAlvik that has begun."""
@@ -115,105 +118,85 @@ class SuperBot:
         """Distance in cm to the nearest thing in front of the robot."""
         return self.closest_valid(self.alvik.get_distance())
 
+    # --- the bot number, and the radio ---
+
+    @property
+    def memory(self):
+        """Return the numbers kept through a restart. See memory.py."""
+        if self._memory is None:
+            self._memory = RobotMemory()
+        return self._memory
+
     def get_bot_number(self):
-        """The number printed on this robot, or None if it is not known.
+        """Return the number on this robot's sticker.
 
-        Found by looking up this robot's MAC address in ROSTER, from the
-        nhs_robotics/roster.py, which ships with the library. Looked up
-        the first time it is asked for, then remembered.
-
-        A robot missing from the roster gets a warning every time it
-        asks, so the student brings it to be registered.
+        Kept on the robot. A robot with no number asks "Which bot am
+        I?" on its screen, and keeps the answer. After that only
+        init_bot/set_bot_number.sh changes it.
         """
-        if not self._bot_number_known:
-            self._mac = self._read_mac()
-            self._bot_number = self.lookup_bot_number(
-                self._mac, self._load_roster())
-            self._bot_number_known = True
-        if self._bot_number is None:
-            self._warn(
-                "This robot (%s) is not registered. Bring it to Mr. Salemi "
-                "to register it." % self._mac)
-        return self._bot_number
-
-    def get_other_bots(self):
-        """Every other registered robot's number, smallest first."""
-        mine = self.get_bot_number()
-        return sorted(number for number in self._load_roster()
-                      if number != mine)
-
-    # --- radio: messages to and from other robots ---
+        return pairing.bot_number(self)
 
     def start_radio(self):
-        """Turn the radio on. Call it once, before send() or receive().
+        """Turn the radio on. Call it once, at the start.
 
-        Call it at the start of the program, so messages from other robots
-        are kept until receive() asks for them.
+        From then on, messages from other robots are kept until
+        receive() asks for them.
         """
         if self.radio is not None:
             return
-        self.radio = RobotRadio(self._load_roster())
+        self.radio = RobotRadio(self.get_bot_number())
         self.radio.start()
+
+    def choose_bot(self, word):
+        """Show "<word> Bot 3?" and return the number chosen, or None.
+
+        Up and Down change the number, OK picks it, and Cancel gives
+        None. Nothing is sent. Messages that arrived while choosing are
+        thrown away.
+        """
+        return pairing.choose_bot(self, word)
+
+    def pair(self, word="Play"):
+        """Choose a partner, and return its number once it chose us.
+
+        The number is ready for send(). Cancel on the choose screen
+        gives None.
+        """
+        self._started_radio()
+        return pairing.pair(self, word)
 
     def send(self, bot_number, text):
         """Send the string text to one robot, by its bot number.
 
         Returns True once that robot's radio has it. Keeps trying for 2
         seconds, then returns False: the other robot is off or out of
-        range. If the radio's answer is lost, the message is sent again,
-        so it can arrive twice.
+        range. If the radio's answer is lost, the message is sent
+        again, so it can arrive twice. Only to a robot this one has
+        heard, which pair() makes sure of.
         """
         return self._started_radio().send(bot_number, text)
 
-    def receive(self):
-        """The next message: (bot number, text), or None if none is waiting.
+    def broadcast(self, text):
+        """Send the string text to every robot.
 
-        Never waits.
+        Nobody answers, so it is sent once and can, rarely, be missed.
         """
-        return self._started_radio().receive()
+        self._started_radio().broadcast(text)
+
+    def receive(self):
+        """Return the next message as (bot number, text), or None.
+
+        Never waits. Every message from every robot comes out here; the
+        program decides whose to act on.
+        """
+        self._started_radio()
+        return pairing.receive(self)
 
     def _started_radio(self):
+        """Return the radio, or say to turn it on first."""
         if self.radio is None:
             raise RuntimeError("Call sb.start_radio() first.")
         return self.radio
-
-    @staticmethod
-    def _warn(message):
-        """Print a warning. A method of its own so the tests can catch it."""
-        print("WARNING: " + message)
-
-    @staticmethod
-    def lookup_bot_number(mac, roster):
-        """The number roster gives for mac, or None if it has none."""
-        mac = mac.lower()
-        for number, entry in roster.items():
-            if entry.lower() == mac:
-                return number
-        return None
-
-    @staticmethod
-    def _read_mac():
-        """This robot's MAC as aa:bb:cc:dd:ee:ff, the way the roster has it.
-
-        The same address init_bot/register_bot.sh recorded.
-        """
-        import network
-        wlan = network.WLAN(network.STA_IF)
-        try:
-            raw = wlan.config('mac')
-        except OSError:
-            wlan.active(True)
-            raw = wlan.config('mac')
-        return mac_to_text(raw)
-
-    @staticmethod
-    def _load_roster():
-        """ROSTER from roster.py, or an empty one if the file is missing."""
-        try:
-            from .roster import ROSTER
-        except ImportError:
-            return {}
-        return ROSTER
 
     def get_yaw(self):
         """Return the heading in degrees, or 0.0 if it cannot be read."""
@@ -285,4 +268,4 @@ class SuperBot:
         self.ui.update_display(line1, line2, line3)
 
 
-print("Loaded superbot.py V07")
+print("Loaded superbot.py V08")

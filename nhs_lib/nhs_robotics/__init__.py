@@ -1,4 +1,8 @@
-# nhs_robotics V04
+# nhs_robotics V05
+# Changes from V04:
+#   1. Exports RobotMemory (numbers kept through a restart) and
+#      DuplicateBot. The roster is gone: robots learn each other over
+#      the radio.
 # Changes from V03:
 #   1. Exports RobotRadio (robot-to-robot messages over ESP-NOW).
 # Changes from V02:
@@ -12,7 +16,8 @@ from .vision import RobotVision, ApproachVector
 from .navigation import RobotNavigation
 from .ui import RobotUI
 from .line_follower import LineFollower
-from .radio import RobotRadio
+from .radio import RobotRadio, DuplicateBot
+from .memory import RobotMemory
 from controller import Controller
 
-print("Loading nhs_robotics.py V04")
+print("Loading nhs_robotics.py V05")

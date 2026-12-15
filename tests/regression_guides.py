@@ -1,4 +1,4 @@
-# tests/regression_guides.py -- guide-level regression. V04
+# tests/regression_guides.py -- guide-level regression. V05
 #
 # Every block in P09, P10 and P11 is either a pattern quoted from an
 # earlier project's guide or given code from the project's own
@@ -70,11 +70,18 @@ def _uncommented(lines):
 
 
 def _in_own_scaffold(guide, block):
-    """True when the block is given code in this project's own scaffold,
-    at any indent the loop puts it at, or shown there as a comment."""
-    path = _scaffold_for(int(guide[1:3]))
-    if not path:
-        return False
+    """True when the block is given code in this project's own scaffold
+    or solution, at any indent the loop puts it at, or shown in the
+    scaffold as a comment. A guide may quote a line of the solution as
+    an example; the check still fails the moment that line changes."""
+    number = int(guide[1:3])
+    for path in (_scaffold_for(number), _solution_for(number)):
+        if path and _found_in(path, block):
+            return True
+    return False
+
+
+def _found_in(path, block):
     lines = _read(path).split("\n")
     if _contains(_uncommented(lines), block):
         return True
@@ -84,7 +91,7 @@ def _in_own_scaffold(guide, block):
 
 def quotes_missing_from_earlier_guides(guide, text=None):
     """Blocks in `guide` that appear word for word in neither an earlier
-    guide nor this project's own scaffold."""
+    guide nor this project's own scaffold or solution."""
     if text is None:
         text = _read(os.path.join(GUIDES, guide))
     earlier = [code_blocks(body) for _name, body in _earlier_guides(guide)]
@@ -96,6 +103,14 @@ def quotes_missing_from_earlier_guides(guide, text=None):
                    for blocks in earlier for source in blocks):
             missing.append(block)
     return missing
+
+
+def _solution_for(number):
+    folder = os.path.join(REPO, "solutions")
+    for name in os.listdir(folder):
+        if name.startswith("sol%02d_" % number) and name.endswith(".py"):
+            return os.path.join(folder, name)
+    return None
 
 
 def _scaffold_for(number):

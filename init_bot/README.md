@@ -22,16 +22,24 @@ The initialization process is built around a simple but powerful idea: a local d
 
 ### `setup_bot.sh`
 
-Sets up **one robot** from scratch. It registers the robot under the number printed on it, then syncs `nhs_robot` onto it. Plug in only that robot.
+Sets up **one robot** from scratch. It gives the robot the number printed on it, then syncs `nhs_robot` onto it. Plug in only that robot.
 
 ```
-./setup_bot.sh 7                  # register as bot 7, then sync
-./setup_bot.sh -f 7               # replace whatever bot 7 or this robot had
+./setup_bot.sh 7                  # number it Bot 7, then sync
 ./setup_bot.sh -c 7               # also wipe /workspace and main.py
 ./setup_bot.sh -d phy_robot 7     # sync a different tree
 ```
 
-If registering fails, nothing is synced. A new robot changes `nhs_lib/nhs_robotics/roster.py`, so commit it.
+If numbering fails, nothing is synced.
+
+### `set_bot_number.sh`
+
+Gives the plugged-in robot its bot number, or clears it. The number is kept on the robot, so no other robot needs syncing.
+
+```
+./set_bot_number.sh 7      # the plugged-in robot is now Bot 7
+./set_bot_number.sh -c     # clear it; the robot asks "Which bot am I?" next run
+```
 
 ### `initialize_robot.sh`
 
@@ -40,7 +48,7 @@ This is the core script that synchronizes a **single robot**.
 **Usage:**
 
 ```
-./initialize_robot.sh -d <source_directory> [-p <port>]
+./initialize_robot.sh -d <source_directory> [-p <port>] [-c]
 ```
 
 **Arguments:**
@@ -49,7 +57,7 @@ This is the core script that synchronizes a **single robot**.
 
 * `-p, --port`: (Optional) The specific port of the robot to initialize. If omitted, the script will automatically detect the first connected Alvik.
 
-It refuses a robot that is not in the roster, before anything on the robot changes. Register it with `./register_bot.sh <bot number>` and sync again.
+* `-c, --clean-workspace`: (Optional) Wipes the student's own files: `/workspace` and `main.py`.
 
 ### `initialize_all.sh`
 

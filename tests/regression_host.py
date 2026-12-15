@@ -1,4 +1,4 @@
-"""Tests for nhs_lib that need no hardware. V08
+"""Tests for nhs_lib that need no hardware. V09
 
 Same (status, message) contract as the other regression_*.py modules, so
 RegressionRunner reports them the same way:
@@ -46,6 +46,10 @@ ON_HOST = _stub_micropython_modules()
 from nhs_robotics.superbot import SuperBot          # noqa: E402
 from nhs_robotics.gamepad import RobotGamepad       # noqa: E402
 from nhs_robotics.peripherals import Button         # noqa: E402
+from nhs_robotics import radio as radio_module      # noqa: E402
+from nhs_robotics import pairing                    # noqa: E402
+from nhs_robotics.memory import RobotMemory         # noqa: E402
+from nhs_robotics import superbot as superbot_module  # noqa: E402
 
 
 # --- fakes -----------------------------------------------------------------
@@ -377,176 +381,11 @@ def test_follow_line_no_kick_after_reset():
     return 1, ""
 
 
-# Where SuperBot finds the roster. A test swaps a fake in under this name.
-ROSTER_MODULE = "nhs_robotics.roster"
-
-MAC_A = "e4:b0:63:ae:5c:bc"
-MAC_B = "dc:da:0c:21:7f:d8"
-
-
-def test_lookup_bot_number():
-    """The roster's number for a MAC, None for a MAC it does not have."""
-    roster = {7: MAC_A, 12: MAC_B}
-    if SuperBot.lookup_bot_number(MAC_B, roster) != 12:
-        return 0, "did not find bot 12"
-    if SuperBot.lookup_bot_number(MAC_A.upper(), roster) != 7:
-        return 0, "upper-case MAC did not match"
-    if SuperBot.lookup_bot_number("00:00:00:00:00:00", roster) is not None:
-        return 0, "an unknown MAC got a number"
-    if SuperBot.lookup_bot_number(MAC_A, {}) is not None:
-        return 0, "an empty roster gave a number"
-    return 1, ""
-
-
-class _FakeRosterModule:
-    ROSTER = {7: MAC_A, 12: MAC_B}
-
-
-def test_get_bot_number_reads_once():
-    """get_bot_number() looks the robot up once, then remembers.
-
-    Uses the real _load_roster(), with a fake roster module in place of
-    the file, and a fake MAC in place of the radio.
-    """
-    reads = []
-
-    def fake_mac():
-        reads.append(1)
-        return MAC_B
-
-    saved = sys.modules.get(ROSTER_MODULE)
-    sys.modules[ROSTER_MODULE] = _FakeRosterModule
-    try:
-        sb = _bare_superbot(FakeAlvik())
-        sb._read_mac = fake_mac
-        answers = [sb.get_bot_number() for _ in range(3)]
-    finally:
-        if saved is None:
-            del sys.modules[ROSTER_MODULE]
-        else:
-            sys.modules[ROSTER_MODULE] = saved
-    if answers != [12, 12, 12]:
-        return 0, "get_bot_number() gave %s" % answers
-    if len(reads) != 1:
-        return 0, "read the MAC %d times, not once" % len(reads)
-    return 1, ""
-
-
-def test_get_bot_number_unknown_robot():
-    """A robot missing from the roster gets None, and a warning every time.
-
-    The warning sends the student to Mr. Salemi, so it must not go quiet
-    after the first call.
-    """
-    warnings = []
-    sb = _bare_superbot(FakeAlvik())
-    sb._read_mac = lambda: "00:00:00:00:00:00"
-    sb._load_roster = lambda: {7: MAC_A}
-    sb._warn = warnings.append
-    if any(sb.get_bot_number() is not None for _ in range(3)):
-        return 0, "an unknown robot got a number"
-    if len(warnings) != 3:
-        return 0, "%d warnings for three calls, not three" % len(warnings)
-    if "00:00:00:00:00:00" not in warnings[0]:
-        return 0, "the warning does not name the MAC: %s" % warnings[0]
-    if "Mr. Salemi" not in warnings[0]:
-        return 0, "the warning does not say who registers it: %s" % warnings[0]
-    return 1, ""
-
-
-def test_known_robot_gets_no_warning():
-    """A robot in the roster is not warned about."""
-    warnings = []
-    sb = _bare_superbot(FakeAlvik())
-    sb._read_mac = lambda: MAC_A
-    sb._load_roster = lambda: {7: MAC_A}
-    sb._warn = warnings.append
-    if sb.get_bot_number() != 7:
-        return 0, "bot 7 was not found"
-    if warnings:
-        return 0, "a robot in the roster got a warning: %s" % warnings[0]
-    return 1, ""
-
-
-def test_missing_roster_is_empty():
-    """No roster.py on the robot means an empty roster, not a crash."""
-    if not ON_HOST:
-        return 2, "needs the laptop: the robot has a real roster.py"
-    saved = sys.modules.get(ROSTER_MODULE)
-    sys.modules[ROSTER_MODULE] = None        # makes the import fail
-    try:
-        roster = SuperBot._load_roster()
-    except ImportError:
-        return 0, "a missing roster.py raised ImportError"
-    finally:
-        if saved is None:
-            del sys.modules[ROSTER_MODULE]
-        else:
-            sys.modules[ROSTER_MODULE] = saved
-    if roster != {}:
-        return 0, "a missing roster.py gave %r" % roster
-    return 1, ""
-
-
-def test_read_mac_matches_register_bot():
-    """The MAC is written the way register_bot.sh writes it."""
-    if not ON_HOST:
-        return 2, "needs the laptop: fakes the radio"
-
-    class _WLAN:
-        def __init__(self, interface):
-            pass
-
-        def config(self, key):
-            # 0x0c has a leading zero, which "%x" would drop.
-            return bytes([0xdc, 0xda, 0x0c, 0x21, 0x7f, 0xd8])
-
-    class _Network:
-        STA_IF = 0
-        WLAN = _WLAN
-
-    saved = sys.modules.get("network")
-    sys.modules["network"] = _Network
-    try:
-        mac = SuperBot._read_mac()
-    finally:
-        if saved is None:
-            del sys.modules["network"]
-        else:
-            sys.modules["network"] = saved
-    if mac != MAC_B:
-        return 0, "_read_mac() gave %r, not %r" % (mac, MAC_B)
-    return 1, ""
-
-
-def test_the_real_roster_is_well_formed():
-    """nhs_robotics/roster.py: whole-number keys, one MAC each, no repeats."""
-    try:
-        from nhs_robotics.roster import ROSTER
-    except ImportError:
-        return 0, "nhs_robotics/roster.py is missing"
-    hexdigits = "0123456789abcdef"
-    for number, mac in ROSTER.items():
-        if not isinstance(number, int) or number < 0:
-            return 0, "bot number %r is not a whole number" % (number,)
-        parts = mac.split(":")
-        if len(parts) != 6 or any(
-                len(p) != 2 or any(c not in hexdigits for c in p)
-                for p in parts):
-            return 0, "bot %s has a bad MAC: %r" % (number, mac)
-    macs = list(ROSTER.values())
-    if len(set(macs)) != len(macs):
-        return 0, "the same MAC is recorded under two numbers"
-    return 1, ""
-
-
 # --- the radio --------------------------------------------------------------
 
-from nhs_robotics import radio as radio_module      # noqa: E402
-
-RADIO_ROSTER = {3: "E4:B0:63:AE:5C:BC", 7: "dc:da:0c:21:7f:d8"}
 BOT_3_RAW = bytes([0xe4, 0xb0, 0x63, 0xae, 0x5c, 0xbc])
 BOT_7_RAW = bytes([0xdc, 0xda, 0x0c, 0x21, 0x7f, 0xd8])
+BROADCAST_RAW = b"\xff" * 6
 
 
 class _RadioClock:
@@ -566,7 +405,7 @@ class _RadioClock:
 
 
 class _FakeLink:
-    """ESPNow's add_peer, send and recv, recorded.
+    """ESPNow's add_peer, send, recv and config, recorded.
 
     fails_first: how many sends fail before one succeeds. None means
     every send fails. raise_first: how many sends raise OSError, the way
@@ -579,6 +418,13 @@ class _FakeLink:
         self.inbox = list(inbox)
         self.peers = []
         self.sent = []
+        self.calls = []
+
+    def config(self, **settings):
+        self.calls.append(("config", settings))
+
+    def active(self, on):
+        self.calls.append(("active", on))
 
     def add_peer(self, mac):
         if mac in self.peers:
@@ -615,14 +461,38 @@ def _with_radio_clock(check):
         radio_module.time = real_time
 
 
+def _radio_that_heard_7(link):
+    """Bot 3's radio, after it has heard one packet from Bot 7."""
+    link.inbox.insert(0, (BOT_7_RAW, b"7#BOT"))
+    radio = radio_module.RobotRadio(3, link)
+    radio.next_packet()
+    return radio
+
+
+def test_radio_parse_packet():
+    """The sender's number, the kind, and the text, from a packet."""
+    cases = [("7|3 ROCK", (7, "data", "3 ROCK")),
+             ("12|a|b", (12, "data", "a|b")),
+             ("7|", (7, "data", "")),
+             ("7#BOT", (7, "BOT", "")),
+             ("7#HELLO", (7, "HELLO", "")),
+             ("7#HI", None), ("|3 ROCK", None), ("7", None),
+             ("ROCK", None)]
+    for text, want in cases:
+        got = radio_module.parse_packet(text)
+        if got != want:
+            return 0, "parse_packet(%r) gave %r, not %r" % (text, got, want)
+    return 1, ""
+
+
 def test_radio_send_first_try():
-    """A send to bot 7 goes to bot 7's MAC, as bytes, and waits for it."""
+    """A send to bot 7 goes to bot 7's MAC, numbered, and waits for it."""
     def check(clock):
         link = _FakeLink()
-        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+        radio = _radio_that_heard_7(link)
         if radio.send(7, "1 ROCK") is not True:
             return 0, "send() did not return True"
-        if link.sent != [(BOT_7_RAW, b"1 ROCK", True)]:
+        if link.sent != [(BOT_7_RAW, b"3|1 ROCK", True)]:
             return 0, "sent %r" % link.sent
         if link.peers != [BOT_7_RAW]:
             return 0, "peers added: %r" % link.peers
@@ -634,13 +504,13 @@ def test_radio_send_retries_until_it_lands():
     """Failed tries are repeated, and the peer is added only once."""
     def check(clock):
         link = _FakeLink(fails_first=3, raise_first=1)
-        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
-        if radio.send(3, "QUIT") is not True:
+        radio = _radio_that_heard_7(link)
+        if radio.send(7, "QUIT") is not True:
             return 0, "gave up although the fifth try worked"
         if len(link.sent) != 5:
             return 0, "%d tries, not 5" % len(link.sent)
-        radio.send(3, "QUIT")
-        if link.peers != [BOT_3_RAW]:
+        radio.send(7, "QUIT")
+        if link.peers != [BOT_7_RAW]:
             return 0, "peers added: %r" % link.peers
         return 1, ""
     return _with_radio_clock(check)
@@ -650,7 +520,7 @@ def test_radio_send_gives_up_after_the_timeout():
     """A robot that never answers: False, after about SEND_TIMEOUT_MS."""
     def check(clock):
         link = _FakeLink(fails_first=None)
-        radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+        radio = _radio_that_heard_7(link)
         limit = radio_module.RobotRadio.SEND_TIMEOUT_MS
         try:
             answer = radio.send(7, "1 ROCK")
@@ -665,46 +535,133 @@ def test_radio_send_gives_up_after_the_timeout():
 
 
 def test_radio_send_refuses_bad_messages():
-    """Unknown bot, a number instead of a string, or too long: an error."""
+    """A robot never heard, a number instead of a string, or too long."""
     def check(clock):
-        radio = radio_module.RobotRadio(RADIO_ROSTER, _FakeLink())
+        radio = _radio_that_heard_7(_FakeLink())
+        room = radio_module.RobotRadio.MAX_BYTES - len("3|")
         cases = [(9, "1 ROCK", ValueError), (7, 3, TypeError),
-                 (7, "x" * 251, ValueError)]
+                 (7, "x" * (room + 1), ValueError)]
         for bot, text, error in cases:
             try:
                 radio.send(bot, text)
-            except error:
+            except error as exc:
+                if bot == 9 and "pair" not in str(exc):
+                    return 0, "the error does not say to pair: %s" % exc
                 continue
             return 0, "send(%r, %r) did not raise %s" % (
                 bot, text if len(str(text)) < 20 else "...", error.__name__)
-        if radio.send(7, "x" * 250) is not True:
-            return 0, "a 250-character message was refused"
+        if radio.send(7, "x" * room) is not True:
+            return 0, "a %d-character message was refused" % room
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_broadcast():
+    """A broadcast goes once to every robot, numbered, without waiting."""
+    def check(clock):
+        link = _FakeLink(fails_first=None)
+        radio = radio_module.RobotRadio(3, link)
+        radio.broadcast("LEFT")
+        if link.sent != [(BROADCAST_RAW, b"3|LEFT", False)]:
+            return 0, "sent %r" % link.sent
+        radio.broadcast("RIGHT")
+        if link.peers != [BROADCAST_RAW]:
+            return 0, "peers added: %r" % link.peers
+        if clock.now != 0:
+            return 0, "broadcast() waited %d ms" % clock.now
+        return 1, ""
+    return _with_radio_clock(check)
+
+
+def test_radio_broadcast_retries_a_full_buffer():
+    """A full send buffer is tried again; it does not crash."""
+    def check(clock):
+        link = _FakeLink(raise_first=2)
+        radio = radio_module.RobotRadio(3, link)
+        try:
+            radio.broadcast("LEFT")
+        except OSError:
+            return 0, "a full buffer crashed broadcast()"
+        if len(link.sent) != 3:
+            return 0, "%d tries, not 3" % len(link.sent)
         return 1, ""
     return _with_radio_clock(check)
 
 
 def test_radio_receive():
-    """Messages come back as (bot number, text); nothing waiting is None."""
+    """Messages come back as (bot number, text); pairing messages, junk
+    and packets that are not text are dropped; nothing left is None."""
     stranger = bytes([1, 2, 3, 4, 5, 6])
-    link = _FakeLink(inbox=[(BOT_3_RAW, b"2 PAPER"), (stranger, b"HI")])
-    radio = radio_module.RobotRadio(RADIO_ROSTER, link)
-    got = [radio.receive(), radio.receive(), radio.receive()]
-    if got != [(3, "2 PAPER"), (None, "HI"), None]:
-        return 0, "receive() gave %r" % got
-    return 1, ""
-
-
-def test_radio_skips_a_packet_that_is_not_text():
-    """A stray packet that is not text is skipped, not a crash."""
-    link = _FakeLink(inbox=[(BOT_7_RAW, b"\xff\xfe"), (BOT_7_RAW, b"1 ROCK")])
-    radio = radio_module.RobotRadio(RADIO_ROSTER, link)
+    link = _FakeLink(inbox=[(BOT_7_RAW, b"7#BOT"), (BOT_7_RAW, b"7|2 PAPER"),
+                            (stranger, b"HI"), (BOT_7_RAW, b"\xff\xfe"),
+                            (stranger, b"12#HELLO"), (stranger, b"12|LEFT")])
+    radio = radio_module.RobotRadio(3, link)
     try:
-        got = [radio.receive(), radio.receive()]
+        got = [radio.receive(), radio.receive(), radio.receive()]
     except UnicodeError:
         return 0, "a packet that is not text crashed receive()"
-    if got != [None, (7, "1 ROCK")]:
+    if got != [(7, "2 PAPER"), (12, "LEFT"), None]:
         return 0, "receive() gave %r" % got
     return 1, ""
+
+
+def test_radio_learns_who_it_hears():
+    """Any packet teaches the radio the sender's MAC; nothing else does."""
+    link = _FakeLink(inbox=[(BOT_7_RAW, b"7|LEFT")])
+    radio = radio_module.RobotRadio(3, link)
+    if radio.knows(7):
+        return 0, "knew bot 7 before hearing it"
+    radio.receive()
+    if not radio.knows(7) or radio.knows(12):
+        return 0, "knows 7: %s, knows 12: %s" % (radio.knows(7),
+                                                 radio.knows(12))
+    return 1, ""
+
+
+def test_radio_duplicate_number():
+    """A packet carrying this robot's own number means another robot has
+    it: DuplicateBot, from receive() and next_packet() alike."""
+    for call in ("receive", "next_packet"):
+        link = _FakeLink(inbox=[(BOT_7_RAW, b"3#BOT")])
+        radio = radio_module.RobotRadio(3, link)
+        try:
+            getattr(radio, call)()
+        except radio_module.DuplicateBot as exc:
+            if exc.number != 3:
+                return 0, "DuplicateBot names bot %d" % exc.number
+            continue
+        return 0, "%s() did not raise DuplicateBot" % call
+    return 1, ""
+
+
+def test_radio_hold_comes_out_first():
+    """A held message comes out of receive() before the mailbox."""
+    link = _FakeLink(inbox=[(BOT_7_RAW, b"7|2 PAPER")])
+    radio = radio_module.RobotRadio(3, link)
+    radio.hold(7, "1 ROCK")
+    got = [radio.receive(), radio.receive(), radio.receive()]
+    if got != [(7, "1 ROCK"), (7, "2 PAPER"), None]:
+        return 0, "receive() gave %r" % got
+    return 1, ""
+
+
+def test_radio_announce_and_hello():
+    """Pairing's two messages: BOT to everyone, HELLO once to one robot."""
+    def check(clock):
+        link = _FakeLink(fails_first=None)
+        radio = _radio_that_heard_7(link)
+        radio.announce()
+        landed = radio.hello(7)
+        want = [(BROADCAST_RAW, b"3#BOT", False),
+                (BOT_7_RAW, b"3#HELLO", True)]
+        if link.sent != want:
+            return 0, "sent %r" % link.sent
+        if landed is not False:
+            return 0, "a HELLO nobody got returned %r" % landed
+        if clock.now != 0:
+            return 0, "hello() waited %d ms; it must try once" % clock.now
+        return 1, ""
+    return _with_radio_clock(check)
 
 
 class _BrokenLink(_FakeLink):
@@ -717,19 +674,26 @@ class _BrokenLink(_FakeLink):
 def test_radio_raises_real_radio_errors():
     """Only a full buffer is retried. Any other radio error is raised."""
     def check(clock):
-        radio = radio_module.RobotRadio(RADIO_ROSTER, _BrokenLink())
-        try:
-            radio.send(7, "1 ROCK")
-        except OSError:
-            return 1, ""
-        return 0, "a broken radio looked like a missing robot"
+        link = _BrokenLink(inbox=[(BOT_7_RAW, b"7#BOT")])
+        radio = radio_module.RobotRadio(3, link)
+        radio.next_packet()
+        for call in (lambda: radio.send(7, "1 ROCK"),
+                     lambda: radio.broadcast("LEFT")):
+            try:
+                call()
+            except OSError:
+                continue
+            return 0, "a broken radio looked like a missing robot"
+        return 1, ""
     return _with_radio_clock(check)
 
 
 def test_superbot_radio_needs_starting():
-    """send() or receive() before start_radio(): say what to do."""
+    """send(), broadcast(), receive() or pair() before start_radio():
+    say what to do."""
     sb = _bare_superbot(FakeAlvik())
-    for call in (lambda: sb.send(7, "HI"), sb.receive):
+    for call in (lambda: sb.send(7, "HI"), lambda: sb.broadcast("HI"),
+                 sb.receive, sb.pair):
         try:
             call()
         except RuntimeError as exc:
@@ -740,14 +704,224 @@ def test_superbot_radio_needs_starting():
     return 1, ""
 
 
-def test_superbot_other_bots():
-    """Every registered robot but this one, smallest number first."""
-    sb = _bare_superbot(FakeAlvik())
-    sb._read_mac = lambda: MAC_B
-    sb._load_roster = lambda: {12: MAC_B, 7: MAC_A, 3: "e4:b0:63:00:00:01"}
-    if sb.get_other_bots() != [3, 7]:
-        return 0, "get_other_bots() gave %r" % sb.get_other_bots()
+def test_radio_start_sets_the_mailbox():
+    """start() turns the radio off, sets the big mailbox, then turns it
+    on: the size is read only when it turns on, and a radio left on by
+    the last run is emptied."""
+    link = _FakeLink()
+    radio_module.RobotRadio(3, link).start()
+    want = [("active", False),
+            ("config", {"rxbuf": radio_module.RobotRadio.RX_BUFFER_BYTES}),
+            ("active", True)]
+    if link.calls != want:
+        return 0, "start() did %r" % link.calls
+    if radio_module.RobotRadio.RX_BUFFER_BYTES < 4096:
+        return 0, "the mailbox is only %d bytes" % (
+            radio_module.RobotRadio.RX_BUFFER_BYTES)
     return 1, ""
 
 
-print("Loaded regression_host.py V08")
+def test_radio_start_on_the_robot():
+    """With no link given, start() makes the real ESP-NOW object, on
+    CHANNEL, joining no network."""
+    if not ON_HOST:
+        return 2, "needs the laptop: fakes espnow and network"
+    made = []
+
+    class _WLAN:
+        def __init__(self, interface):
+            self.settings = {}
+            made.append(self)
+
+        def active(self, on):
+            self.on = on
+
+        def disconnect(self):
+            self.disconnected = True
+
+        def config(self, **settings):
+            self.settings.update(settings)
+
+    class _Network:
+        STA_IF = 0
+        WLAN = _WLAN
+
+    class _ESPNowModule:
+        @staticmethod
+        def ESPNow():
+            link = _FakeLink()
+            made.append(link)
+            return link
+
+    saved = {name: sys.modules.get(name) for name in ("network", "espnow")}
+    sys.modules["network"] = _Network
+    sys.modules["espnow"] = _ESPNowModule
+    try:
+        radio_module.RobotRadio(3).start()
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                del sys.modules[name]
+            else:
+                sys.modules[name] = module
+    wlan, link = made
+    if not getattr(wlan, "on", False):
+        return 0, "the WiFi was never turned on; ESP-NOW needs it"
+    channel = radio_module.RobotRadio.CHANNEL
+    if wlan.settings != {"channel": channel} or not wlan.disconnected:
+        return 0, "WiFi set up as %r" % wlan.settings
+    if ("config", {"rxbuf": radio_module.RobotRadio.RX_BUFFER_BYTES}) \
+            not in link.calls:
+        return 0, "the mailbox size was never set: %r" % link.calls
+    return 1, ""
+
+
+def test_superbot_start_radio_once():
+    """start_radio() makes the radio once, as this robot's number."""
+    sb = _bare_superbot(FakeAlvik())
+    sb._memory = RobotMemory(_FakeNVS({'bot': 7}))
+    made = []
+    real = radio_module.RobotRadio
+
+    class _Radio(real):
+        def __init__(self, my_bot, link=None):
+            super().__init__(my_bot, _FakeLink())
+            made.append(my_bot)
+
+    superbot_module.RobotRadio = _Radio
+    try:
+        sb.start_radio()
+        sb.start_radio()
+    finally:
+        superbot_module.RobotRadio = real
+    if made != [7]:
+        return 0, "made radios for %r" % made
+    return 1, ""
+
+
+def test_superbot_receive_shows_a_duplicate():
+    """sb.receive() hands a duplicate number to the duplicate screen."""
+    sb = _bare_superbot(FakeAlvik())
+    sb.radio = radio_module.RobotRadio(
+        3, _FakeLink(inbox=[(BOT_7_RAW, b"3#BOT")]))
+    shown = []
+
+    def show(robot, number):
+        shown.append(number)
+        raise StopIteration("the duplicate screen")
+
+    real_show = pairing.show_duplicate
+    pairing.show_duplicate = show
+    try:
+        sb.receive()
+    except StopIteration:
+        pass
+    finally:
+        pairing.show_duplicate = real_show
+    if shown != [3]:
+        return 0, "the duplicate screen was shown for %r" % shown
+    return 1, ""
+
+
+# --- the robot's memory -----------------------------------------------------
+
+class _FakeNVS:
+    """esp32.NVS: get_i32 raises OSError for a key that is not there."""
+
+    def __init__(self, values=None):
+        self.values = dict(values or {})
+        self.saved = dict(self.values)
+        self.commits = 0
+
+    def get_i32(self, key):
+        if key not in self.saved:
+            raise OSError("ESP_ERR_NVS_NOT_FOUND")
+        return self.saved[key]
+
+    def set_i32(self, key, value):
+        self.values[key] = value
+
+    def erase_key(self, key):
+        if key not in self.values:
+            raise OSError("ESP_ERR_NVS_NOT_FOUND")
+        del self.values[key]
+
+    def commit(self):
+        self.commits += 1
+        self.saved = dict(self.values)
+
+
+def test_memory_get_put_forget():
+    """A number put is got back after a commit; a missing one is None;
+    forgetting a missing one is fine."""
+    store = _FakeNVS()
+    memory = RobotMemory(store)
+    if memory.get('bot') is not None:
+        return 0, "an empty memory gave %r" % memory.get('bot')
+    memory.put('bot', 7)
+    if memory.get('bot') != 7:
+        return 0, "put 7, got %r: was it committed?" % memory.get('bot')
+    memory.forget('bot')
+    if memory.get('bot') is not None:
+        return 0, "a forgotten number came back: was it committed?"
+    try:
+        memory.forget('bot')
+    except OSError:
+        return 0, "forgetting a missing number raised"
+    return 1, ""
+
+
+def test_superbot_keeps_its_number():
+    """A robot with a number uses it, and never asks."""
+    sb = _bare_superbot(FakeAlvik())
+    sb._memory = RobotMemory(_FakeNVS({'bot': 7}))
+    asked = []
+
+    def ask(robot):
+        asked.append(robot)
+        return 5
+
+    real_ask = pairing.ask_bot_number
+    pairing.ask_bot_number = ask
+    try:
+        number = sb.get_bot_number()
+    finally:
+        pairing.ask_bot_number = real_ask
+    if number != 7 or asked:
+        return 0, "got %r, asked %d times" % (number, len(asked))
+    return 1, ""
+
+
+def test_superbot_asks_with_no_number():
+    """No number, or one out of range: ask, and keep the answer."""
+    for start in ({}, {'bot': 0}, {'bot': SuperBot.MAX_BOTS + 1}):
+        sb = _bare_superbot(FakeAlvik())
+        store = _FakeNVS(start)
+        sb._memory = RobotMemory(store)
+        real_ask = pairing.ask_bot_number
+        pairing.ask_bot_number = lambda robot: 5
+        try:
+            number = sb.get_bot_number()
+        finally:
+            pairing.ask_bot_number = real_ask
+        if number != 5 or store.saved.get('bot') != 5:
+            return 0, "starting from %r: got %r, kept %r" % (
+                start, number, store.saved.get('bot'))
+    return 1, ""
+
+
+def test_next_bot_wraps_and_skips():
+    """Up and Down on a choose screen: 1 to 20, round the ends, past me."""
+    cases = [((1, 1, 20, None), 2), ((20, 1, 20, None), 1),
+             ((1, -1, 20, None), 20), ((2, 1, 20, 3), 4),
+             ((4, -1, 20, 3), 2), ((0, 1, 20, 1), 2),
+             ((19, 1, 20, 20), 1)]
+    for (number, step, top, skip), want in cases:
+        got = pairing.next_bot(number, step, top, skip)
+        if got != want:
+            return 0, "next_bot(%d, %d, %d, %r) gave %d, not %d" % (
+                number, step, top, skip, got, want)
+    return 1, ""
+
+
+print("Loaded regression_host.py V09")

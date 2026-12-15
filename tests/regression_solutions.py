@@ -7,7 +7,8 @@
 import os
 
 from tb import scoreboard
-from tb.env import Environment, solution
+from tb.env import Environment, HardStop, project, solution
+from tb.peer import Opponent, PickPlayer
 from tb.plant import Plant, Target, Track, DEFAULT_DEFECTS
 from tb.stimulus import ApproachStimulus, Coverage
 
@@ -688,7 +689,6 @@ GREEN, RED, WHITE = (0, 1, 0), (1, 0, 0), (1, 1, 1)
 
 
 def _run_game(opponent, player, watchdog_ms=120000):
-    from tb.peer import Opponent, PickPlayer      # noqa: F401
     env = Environment(stimulus=player, peer=opponent,
                       watchdog_ms=watchdog_ms)
     env.run(solution(P11))
@@ -730,7 +730,6 @@ def _finished_cleanly(env):
 
 
 def _game(picks, their_picks, **opponent_options):
-    from tb.peer import Opponent, PickPlayer
     opponent = Opponent(picks=their_picks, **opponent_options)
     return _run_game(opponent, PickPlayer(picks))
 
@@ -841,11 +840,9 @@ def test_p11_ignores_other_robots():
     """Picks from a robot that is not the opponent change nothing."""
     if not _have(P11):
         return 2, "%s not written yet" % P11
-    from tb.peer import Opponent, PickPlayer
-    # The roster is 3 (the DUT), 5 (a stranger) and 7. The DUT's list
-    # starts on bot 5; one press of Up moves it to 7.
+    # The DUT is 3, the opponent 7, and bot 5 sends picks too.
     opponent = Opponent(picks=["ROCK", "ROCK"], stranger=5)
-    env = _run_game(opponent, PickPlayer(["SCISSORS", "PAPER"], ups=1))
+    env = _run_game(opponent, PickPlayer(["SCISSORS", "PAPER"]))
     status = _finished_cleanly(env)
     if status[0] == 0:
         return status
@@ -862,7 +859,6 @@ def test_p11_opponent_quits():
     """The opponent sends QUIT: the DUT says so and ends on its own."""
     if not _have(P11):
         return 2, "%s not written yet" % P11
-    from tb.peer import Opponent, PickPlayer
     opponent = Opponent(picks=["ROCK", "ROCK", "ROCK"], quit_after=1)
     env = _run_game(opponent,
                     PickPlayer(["PAPER", "PAPER", "PAPER"],
@@ -878,12 +874,11 @@ def test_p11_opponent_quits():
 
 
 def test_p11_opponent_gone():
-    """The opponent never answers: the pick fails after about 2 seconds,
-    and the DUT says the other robot is gone and ends."""
+    """The opponent is switched off after pairing: the pick fails after
+    about 2 seconds, and the DUT says the other robot is gone and ends."""
     if not _have(P11):
         return 2, "%s not written yet" % P11
-    from tb.peer import Opponent, PickPlayer
-    env = _run_game(Opponent(picks=["ROCK"], gone=True),
+    env = _run_game(Opponent(picks=["ROCK"], gone_at_ms=2500),
                     PickPlayer(["ROCK"], quit_after_ms=None))
     status = _finished_cleanly(env)
     if status[0] == 0:
@@ -897,33 +892,259 @@ def test_p11_opponent_gone():
     return 1, ""
 
 
-def test_p11_unregistered_robot_cannot_play():
-    """A robot with no bot number says to see Mr. Salemi and sends
-    nothing."""
+class _Script:
+    """Touch pads pressed at set times: (start_ms, end_ms, pad), and
+    Cancel held from cancel_ms on, if given."""
+
+    def __init__(self, presses, cancel_ms=None):
+        self.presses = presses
+        self.cancel_ms = cancel_ms
+
+    def touch(self, name, env):
+        now = env.clock.now_ms
+        for start, end, pad in self.presses:
+            if start <= now < end:
+                return name == pad
+        return (name == "cancel" and self.cancel_ms is not None
+                and now >= self.cancel_ms)
+
+
+def _ups_then_ok(start_ms, ups):
+    """Up ups times, then OK, 300 ms apart, from start_ms."""
+    presses = []
+    at = start_ms
+    for _ in range(ups):
+        presses.append((at, at + 100, "up"))
+        at += 300
+    presses.append((at, at + 100, "ok"))
+    return presses
+
+
+def _run_pairing(opponent, presses, cancel_ms=None, watchdog_ms=20000):
+    env = Environment(stimulus=_Script(presses, cancel_ms), peer=opponent,
+                      watchdog_ms=watchdog_ms)
+    env.run(solution(P11))
+    return env
+
+
+def _paired_screen(env):
+    """Whether the DUT reached its first PICKING screen."""
+    return any(line2 == "PICKING" for _, line2, _ in _screens(env))
+
+
+def test_pair_asks_for_a_number():
+    """A robot with no number asks "Which bot am I?", keeps the answer,
+    and then pairs as that number."""
     if not _have(P11):
         return 2, "%s not written yet" % P11
-    from tb.peer import Opponent, PickPlayer
-    env = _run_game(Opponent(dut_bot=None, picks=["ROCK"]),
-                    PickPlayer(["ROCK"]))
+    opponent = Opponent(dut_bot=None)
+    opponent.dut_bot = 3            # what the student will choose
+    opponent.chooses = 3
+    presses = _ups_then_ok(300, 2) + _ups_then_ok(1500, 5)
+    env = _run_pairing(opponent, presses, cancel_ms=8000)
+    if _screens(env)[0] != ("Which bot am I?", "Bot 1", "Up/Down, then OK"):
+        return 0, "first screen %s" % (_screens(env)[0],)
+    if opponent.dut_nvs.get('bot') != 3:
+        return 0, "kept %r as the number" % opponent.dut_nvs.get('bot')
+    if not _paired_screen(env):
+        return 0, "never paired; last screen %s" % (_screens(env)[-1],)
+    return _finished_cleanly(env)
+
+
+def test_pair_starts_on_the_last_choice():
+    """The choose screen starts on the robot chosen last time, and OK
+    alone pairs with it."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    opponent = Opponent()
+    opponent.dut_nvs['last'] = 7
+    env = _run_pairing(opponent, [(300, 400, "ok")], cancel_ms=6000)
+    if _screens(env)[0] != ("I am Bot 3", "Play Bot 7?", "Up/Down, then OK"):
+        return 0, "first screen %s" % (_screens(env)[0],)
+    if not _paired_screen(env):
+        return 0, "never paired; last screen %s" % (_screens(env)[-1],)
+    return _finished_cleanly(env)
+
+
+def test_pair_remembers_the_choice():
+    """The robot chosen is kept for next time."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    opponent = Opponent()
+    _run_pairing(opponent, _ups_then_ok(300, 5), cancel_ms=6000)
+    if opponent.dut_nvs.get('last') != 7:
+        return 0, "kept %r as the last choice" % opponent.dut_nvs.get('last')
+    return 1, ""
+
+
+def test_pair_looks_until_the_partner_starts():
+    """A partner that starts late: "Looking for Bot 7..." until it does,
+    then the game starts."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _run_pairing(Opponent(starts_at_ms=6000), _ups_then_ok(300, 5),
+                       cancel_ms=10000)
+    looking = [stamp for stamp, kind, args in env.monitor.transactions
+               if kind == "display" and args[0] == "Looking for"]
+    playing = [stamp for stamp, kind, args in env.monitor.transactions
+               if kind == "display" and args[1] == "PICKING"]
+    if not looking or not playing:
+        return 0, "looking %s, playing %s" % (looking, playing)
+    if not looking[0] < 6000 <= playing[0]:
+        return 0, "looked at %d, played at %d" % (looking[0], playing[0])
+    return _finished_cleanly(env)
+
+
+def test_pair_waits_to_be_chosen_back():
+    """A partner that is still choosing: "Waiting for it to choose you."
+    until it chooses this robot, then the game starts."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _run_pairing(Opponent(chooses_at_ms=6000), _ups_then_ok(300, 5),
+                       cancel_ms=10000)
+    waiting = [stamp for stamp, kind, args in env.monitor.transactions
+               if kind == "display" and args[0] == "Found Bot 7."]
+    playing = [stamp for stamp, kind, args in env.monitor.transactions
+               if kind == "display" and args[1] == "PICKING"]
+    if not waiting or not playing:
+        return 0, "waiting %s, playing %s" % (waiting, playing)
+    if not waiting[0] < 6000 <= playing[0]:
+        return 0, "waited at %d, played at %d" % (waiting[0], playing[0])
+    return _finished_cleanly(env)
+
+
+def test_pair_never_with_a_robot_that_chose_another():
+    """A partner that chose someone else: the robot waits, and never
+    plays or sends it a pick."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _run_pairing(Opponent(chooses=5), _ups_then_ok(300, 5),
+                       watchdog_ms=15000)
+    if _paired_screen(env) or env.monitor.saw("radio_send"):
+        return 0, "played a robot that never chose it back"
+    if not any(line1 == "Found Bot 7." for line1, _, _ in _screens(env)):
+        return 0, "never showed the waiting screen"
+    return 1, ""
+
+
+def test_pair_cancel_goes_back_to_choosing():
+    """Cancel while looking goes back to the choose screen; Cancel there
+    ends the program, having sent nothing."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    presses = _ups_then_ok(300, 5) + [(4000, 4100, "cancel"),
+                                      (5000, 5100, "cancel")]
+    opponent = Opponent(gone=True)
+    env = _run_pairing(opponent, presses)
+    chooses = [args for _, kind, args in env.monitor.transactions
+               if kind == "display" and args[1] == "Play Bot 7?"]
+    if len(chooses) < 2:
+        return 0, "the choose screen came back %d times" % (len(chooses) - 1)
+    if env.monitor.saw("radio_send"):
+        return 0, "sent a message without pairing"
+    if [t for t in opponent.dut_announces if t > 5100]:
+        return 0, "still announced after Cancel ended the program"
+    return _finished_cleanly(env)
+
+
+def test_pair_room_goes_quiet():
+    """Once paired, the robot never announces again."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    opponent = Opponent(picks=["ROCK", "ROCK"])
+    env = _run_game(opponent, PickPlayer(["PAPER", "PAPER"]))
     status = _finished_cleanly(env)
     if status[0] == 0:
         return status
-    if env.monitor.saw("radio_send"):
-        return 0, "an unregistered robot sent a message"
-    if not any("Mr. Salemi." in line for line in _screens(env)[-1]):
+    if not opponent.dut_announces:
+        return 0, "never announced"
+    late = [t for t in opponent.dut_announces if t > opponent.paired_ms]
+    if late:
+        return 0, "announced %d times after pairing" % len(late)
+    return 1, ""
+
+
+def test_duplicate_number_while_looking():
+    """Another Bot 3 appears while this robot is looking for its partner:
+    the duplicate screen, and pairing never finishes."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _run_pairing(Opponent(starts_at_ms=8000, duplicate_at_ms=3000),
+                       _ups_then_ok(300, 5), watchdog_ms=12000)
+    if not isinstance(env.result.error, HardStop):
+        return 0, "the program went on: %r" % env.result.error
+    if _paired_screen(env):
+        return 0, "paired anyway"
+    if _screens(env)[-1] != ("Another robot", "is also Bot 3.",
+                             "See Mr. Salemi."):
         return 0, "last screen %s" % (_screens(env)[-1],)
     return 1, ""
 
 
-P11_SCAFFOLD = os.path.join(os.path.dirname(os.path.dirname(solution(P11))),
-                            "projects", "p11_rock_paper_scissors.py")
+def test_pair_announces_while_choosing():
+    """A robot on the choose screen already says it is here, once a
+    second, so a partner that chose it first finds it straight away."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    opponent = Opponent()
+    _run_pairing(opponent, _ups_then_ok(4000, 5), cancel_ms=9000)
+    choosing = [t for t in opponent.dut_announces if t < 4000]
+    if not 3 <= len(choosing) <= 5:
+        return 0, "announced %d times in its first 4 s" % len(choosing)
+    return 1, ""
+
+
+def test_pair_keeps_a_pick_sent_while_pairing():
+    """The partner chooses back late and picks at once, so its pick
+    arrives with its HELLO, while this robot is still pairing. The pick
+    is kept for the first receive(), and the round scores right."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    env = _game(["PAPER", "ROCK"], ["ROCK", "ROCK"], chooses_at_ms=6000,
+                delay_ms=0)
+    status = _finished_cleanly(env)
+    if status[0] == 0:
+        return status
+    if _results(env) != ["YOU WIN", "TIE"]:
+        return 0, "results shown: %s" % _results(env)
+    return 1, ""
+
+
+def test_duplicate_number_stops_everything():
+    """Another robot is also Bot 3: the screen says so, the Nano LED
+    flashes red, yellow, green, and nothing returns."""
+    if not _have(P11):
+        return 2, "%s not written yet" % P11
+    opponent = Opponent(picks=["ROCK"] * 5, duplicate_at_ms=6000)
+    env = Environment(stimulus=PickPlayer(["PAPER"] * 5, quit_after_ms=None),
+                      peer=opponent, watchdog_ms=20000)
+    env.run(solution(P11))
+    if not isinstance(env.result.error, HardStop):
+        return 0, "the program went on: %r" % env.result.error
+    if _screens(env)[-1] != ("Another robot", "is also Bot 3.",
+                             "See Mr. Salemi."):
+        return 0, "last screen %s" % (_screens(env)[-1],)
+    colours = [args[0] for _, kind, args in env.monitor.transactions
+               if kind == "nano_led"]
+    for colour in ((255, 0, 0), (255, 255, 0), (0, 255, 0)):
+        if colour not in colours:
+            return 0, "the Nano LED never showed %s" % (colour,)
+    return 1, ""
+
+
+P11_SCAFFOLD = project("p11_rock_paper_scissors.py")
+
+
+def _read(path):
+    with open(path) as handle:
+        return handle.read()
 
 
 class _ChooseThenCancel:
-    """Up once and OK to choose bot 7, then hold Cancel from cancel_ms."""
+    """Pair with bot 7, then hold Cancel from cancel_ms."""
 
-    def __init__(self, cancel_ms=3000):
-        self.script = [(300, 400, "up"), (600, 700, "ok")]
+    def __init__(self, cancel_ms=5000):
+        self.script = _ups_then_ok(300, 5)
         self.cancel_ms = cancel_ms
 
     def touch(self, name, env):
@@ -935,12 +1156,11 @@ class _ChooseThenCancel:
 
 
 def test_p11_scaffold_runs():
-    """The given code in the scaffold runs as handed out: it chooses the
-    other robot, listens, and on Cancel tells it QUIT and ends. With no
+    """The given code in the scaffold runs as handed out: it pairs with
+    the other robot, listens, and on Cancel tells it QUIT and ends. With no
     state yet it sends no pick."""
     if not os.path.exists(P11_SCAFFOLD):
         return 2, "scaffold not written yet"
-    from tb.peer import Opponent
     env = Environment(stimulus=_ChooseThenCancel(),
                       peer=Opponent(picks=["ROCK"]), watchdog_ms=20000)
     env.run(P11_SCAFFOLD)
@@ -965,11 +1185,12 @@ def test_p11_scaffold_marks_work_in_one_place():
     the state machine goes, and nowhere else in the file."""
     if not os.path.exists(P11_SCAFFOLD):
         return 2, "scaffold not written yet"
-    lines = open(P11_SCAFFOLD).read().split("\n")
+    lines = _read(P11_SCAFFOLD).split("\n")
     start = [i for i, line in enumerate(lines)
              if "===== YOUR STATE MACHINE =====" in line]
     if len(start) != 1:
-        return 0, "expected one YOUR STATE MACHINE block, found %d" % len(start)
+        return 0, ("expected one YOUR STATE MACHINE block, found %d"
+                   % len(start))
     end = start[0]
     while lines[end].strip().startswith("#"):
         end += 1
@@ -990,12 +1211,12 @@ def test_p11_scaffold_is_the_solution_without_its_branches():
     code missing is the three branches. Catches the two drifting apart."""
     if not os.path.exists(P11_SCAFFOLD) or not _have(P11):
         return 2, "scaffold or solution not written yet"
-    sol = open(solution(P11)).read()
+    sol = _read(solution(P11))
     sol = sol[sol.index('"""', 3) + 3:]
     start = sol.index("# WORK 1: PICKING.")
     end = sol.index("# GIVEN: a moment for the robot")
     want = _code_lines(sol[:start] + sol[end:])
-    got = [line for line in _code_lines(open(P11_SCAFFOLD).read())
+    got = [line for line in _code_lines(_read(P11_SCAFFOLD))
            if line != "pass"]
     if got != want:
         for i, (a, b) in enumerate(zip(got, want)):
