@@ -1,5 +1,5 @@
 # Project 11: Rock Paper Scissors
-# Version: V02
+# Version: V03
 #
 # GOAL: Two robots play Rock Paper Scissors over the radio, round after
 # round, and keep score on the screen.
@@ -197,17 +197,31 @@ try:
 
         # ===== YOUR STATE MACHINE =====
         # One if/elif chain on current_state, the way P08 built it.
-        # The guide says what each state does and how it leaves.
+        # Write it here, in place of the "pass" line. This is its
+        # shape. The guide says how to fill in each comment.
         #
-        # WORK 1: the PICKING branch. Wait for this robot's pick, and
-        #         send it.
-        # WORK 2: the WAITING branch. Wait for the other robot's pick,
-        #         then score the round.
-        # WORK 3: the SHOWING branch. Show who won, then play again.
-        #         Then P08's catch-all "else" as the last thing in the
-        #         chain.
+        # WORK 1: the PICKING branch.
+        # if current_state == PICKING:
+        #     # The light: blue, or magenta if their_pick is set.
+        #     # The pads: set my_pick.
+        #     # Next state: once my_pick is set, send it.
+        #     #     Send failed: the "gone" screen, then break.
+        #     #     Send worked: next state WAITING, and its screen.
         #
-        # Write them here, in place of the "pass" line.
+        # WORK 2: the WAITING branch.
+        # elif current_state == WAITING:
+        #     # The light: yellow.
+        #     # Next state: once their_pick is set, score the round,
+        #     # put up the SHOWING screen, get the next round ready,
+        #     # and set the next state, SHOWING.
+        #
+        # WORK 3: the SHOWING branch, then the catch-all.
+        # elif current_state == SHOWING:
+        #     # The light: green, red or white, from result.
+        #     # Next state: once SHOW_MS is up, set it to PICKING, and
+        #     # put up its screen.
+        # else:
+        #     # P08's catch-all.
         pass
 
         # GIVEN: a moment for the robot to get on with its own work.

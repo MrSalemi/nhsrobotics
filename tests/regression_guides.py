@@ -79,7 +79,7 @@ def _in_own_scaffold(guide, block):
     if _contains(_uncommented(lines), block):
         return True
     return any(_contains(_dedented(lines, width), block)
-               for width in (0, 4, 8, 12))
+               for width in (0, 4, 8, 12, 16, 20))
 
 
 def quotes_missing_from_earlier_guides(guide, text=None):
