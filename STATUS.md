@@ -118,54 +118,17 @@ CLASS_DEV_DIR="$HOME/mnt/Class Development" ../shared/build-all.sh -d p09.md
 
 ## Current unit
 
-**2026-10-23: P09 The Sumo Bot is rebuilt (V05) and deployed, ahead of the
-11/3 and 11/5 battles.** WORK 1 is a robot students write themselves:
-`PATROLLING`, `TURNING`, and the edge guard as the only way into `TURNING`.
-WORK 2 and WORK 3 are two new states picked from a menu of three — Charge,
-Re-aim, Break the standoff. The FLEX is a third state of their own. See
-[DECISIONS #60](DECISIONS.md). The Line Racer below is still the next build.
-
-**2026-10-14: Term 2 planning has started, and the next thread builds the
-Line Racer.** The class is on P08 (work days 10/22 and 10/28, due 10/30; Ray was out 10/26). P09
-Sumo battles are 11/3 and 11/5, and Term 2 projects start after that. The Term
-2 ideas so far are under "What's open". Nothing is ordered or numbered yet;
-Ray: "We're too early to decide."
-
-### Line Racer — notes for the next thread
-
-What Ray asked for: build the Line Racer as the Term 2 line-following
-project. The class has done no line following this year.
-
-What already exists, oldest first:
-
-| Source | What it is |
-|---|---|
-| Drive, SY2526 Archive → Robotics → Projects → "Project xx—The Line Racer" | Last year's guide, *Project 10—The Line Racer*, plus its submission doc and `LineRacer.mov`. Two robots start at opposite ends of one taped line and race toward each other. An obstacle sits in the middle; everyone dodges LEFT so the robots pass; find the line again; first to the far end wins. Taught `move()` and `rotate()` as blocking calls for the dodge. FLEX: "Beat Mr. Salemi's robot." |
-| `nhs_lib/nhs_robotics/line_follower.py` | Current PID follower. Line position is `(r - l) / (l + c + r)`, -1 to +1; line lost when the sum is under `LINE_MIN_SUM = 150`. `KP 45`, `KD 8`, `KI 0`. Reached as `sb.follow_line(base_speed)`, which returns two wheel speeds; `sb.line_lost`, `sb.reset_line()`. Tests: `tests/regression_line_follower.py`, `tests/test_follow_line_hw.py`. |
-| Old summer-2026 arc, deleted from `projects/` 2026-08-29 | P11 Find the Line, P12 Follow the Line (students call `sb.follow_line()`; WORK 2 brakes when the line is lost; WORK 3 tunes `DRIVE_SPEED`, safe 25, race pace about 40-45, keep it at 50 or below because the motors top out at 70 RPM), P13 Dodge the Wall, P14 Line Racer (MANUAL gamepad state to the start line, TRIANGLE launches, finish bar detected when all three sensors read high, race timer, left dodge). Recover any file with `git show 09df78d^:projects/p14_line_racer.py` (also `p11_find_the_line.py`, `p12_follow_the_line.py`, `p13_dodge_the_wall.py`, and `solutions/sol1x_...`). |
-
-Things the new thread must respect:
-
-- **Line alignment is gone** (DECISIONS #55). Do not bring back "square up on
-  the line".
-- **No safety features** in projects (DECISIONS #58). The old P12's
-  "brake when the line is lost, LEDs red" WORK was framed as safety; if it
-  stays, it stays because the robot needs to find the line again, not for
-  safety.
-- **The old files use the old numbering.** "P09's pattern" or "your P13
-  FOLLOWING state" in them means the summer-2026 course, not today's P09
-  Sumo or anything numbered P13 now. The current course teaches the state
-  machine at P08 and the guard above the tree at P09 (DECISIONS #28, #30); a
-  Term 2 Line Racer builds on those rather than re-teaching them.
-- **P13's dodge is a blocking `rotate`/`move` sequence.** That matches
-  DECISIONS #28's rule: blocking is fine when nothing needs watching.
-- **Unmeasured:** `LINE_THRESHOLD = 500` in the old P14 finish detector, and
-  `LINE_MIN_SUM = 150`. DECISIONS #21 measured marker on paper at about 50
-  for white and 300-650 on the line; tape on the classroom floor has never
-  been measured.
-- **Open choice for Ray:** students write the steering themselves, or call
-  `sb.follow_line()` and spend the project on racing and tuning. Asked
-  2026-10-13, not answered.
+**2026-12-15: P10 The Line Racer is finished. P11 Rock, Paper, Scissors is
+the current build, and the class is working it now.** P11's guide V05, scaffold V05 and solution V07 are
+deployed. Robots now pair over the radio with `sb.pair()`; the roster is gone
+([DECISIONS #64](DECISIONS.md), [docs/radio_connection.md](docs/radio_connection.md)).
+A robot keeps its number in NVS, set with `init_bot/set_bot_number.sh`.
+Not yet run on a robot: first check is `./set_bot_number.sh 7`, then `-c`,
+on one robot, then sync the new library to every robot.
+Students who started from scaffold V01-V03 call `sb.get_other_bots()`, which
+is gone. After the sync, they replace the GIVEN start-up block (from
+`me = sb.get_bot_number()` through `opponent = choose_opponent(...)`) with
+`opponent = sb.pair("Play")`.
 
 
 **This repo also carries the Physics and Engineering robot payloads.**
@@ -202,13 +165,12 @@ it is not in the calendar.
 | P07 | The Parking Sensor — seconds on the OLED, blink rate from distance, then drive | Guide V08, scaffold and solution written. Run on real robots; turned in by the class as of 2026-10-11. |
 | P08 | The Security Bot — patrol, stop and warn, and run away. Introduces the state machine | Guide V05, scaffold V04, solution V04. Being taught now, due 10/30. |
 | P09 | The Sumo Bot — patrol, turn at the rim, plus two states the student designs | Guide V05, scaffold V05, solution V05 (WORK 1 only). Deployed. Never run on a robot. |
+| P10 | The Line Racer | Finished. |
+| P11 | Rock, Paper, Scissors — two robots pair over the radio and play | Guide V05, scaffold V05, solution V07. Deployed. Radio library not yet run on a robot. |
 
 **P08 is no longer the line-sensor project.** Line alignment moved to Term 2 —
 see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_line_alignment.py`.
 
-Ray is designing **only** through P09. P10 onward get decided in October, after
-he has run the class. Do not spend design effort past P09, and do not use any
-P10+ project as an argument about P07-P09 — those slots may be rewritten or cut.
 
 ## What's done
 
@@ -544,6 +506,9 @@ stage; nothing decided. Facts so far:
     means left and right swap, which is the "mirror" lesson. No safety
     features: Ray does not want them in projects (a 200 g robot). The instructor runs the
     gamepad's access point and ESP-NOW together, so the channel must be pinned.
+    Test before designing Aerobics (Ray, 2026-12-15): on two robots, run the
+    gamepad and `sb.broadcast()` at the same time and check both still work.
+    The radio uses channel 1 (`RobotRadio.CHANNEL`).
   - Possible order, each giving up more central control: Rockettes or
     Aerobics (a leader), then Fireflies (no leader, timing only), then
     Flocking (no leader, timing plus driving). Not agreed.
