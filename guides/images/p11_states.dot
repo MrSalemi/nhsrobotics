@@ -1,0 +1,17 @@
+digraph p11 {
+    bgcolor="white";
+    nodesep=1.6; ranksep=0.9;
+    node [shape=box, style="rounded,filled", fillcolor="#f2f2f2",
+          fontname="Helvetica", fontsize=16, margin="0.25,0.15"];
+    edge [fontname="Helvetica", fontsize=14];
+    start [shape=plaintext, label="game starts", fontsize=14,
+           style="", fillcolor="white"];
+    PICKING [label=<<b>PICKING</b><br/><font point-size="13">blue, or magenta<br/>if they picked first</font>>];
+    WAITING [label=<<b>WAITING</b><br/><font point-size="13">yellow</font>>];
+    SHOWING [label=<<b>SHOWING</b><br/><font point-size="13">green win, red loss,<br/>white tie</font>>];
+    {rank=same; WAITING; SHOWING;}
+    start -> PICKING;
+    PICKING -> WAITING [label="your pick\nis sent  "];
+    WAITING -> SHOWING [label="their pick is here:\nscore the round"];
+    SHOWING -> PICKING [label="  SHOW_MS\n  is up"];
+}

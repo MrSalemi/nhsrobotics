@@ -1,6 +1,6 @@
 """Project 11: Rock Paper Scissors -- SOLUTION.
 
-Version: V04
+Version: V05
 
 Teacher copy. Students never see it.
 
@@ -12,8 +12,8 @@ A pick goes out as one message, the round number and the pick: "3 ROCK".
 The round number lets a robot throw away a copy of an old pick. A robot
 that quits sends "QUIT", and both programs end.
 
-One answer of many: students design their own states. This one has
-PICKING, WAITING and SHOWING.
+The scaffold is this file with the three branches of the state
+machine taken out. WORK 1, 2 and 3 are those three branches.
 """
 
 import time
@@ -42,12 +42,12 @@ PAPER = "PAPER"
 SCISSORS = "SCISSORS"
 QUIT = "QUIT"
 
-# --- WORK 1, 2 and 3: state names ---
+# GIVEN: the three states, spelled once each.
 PICKING = "PICKING"
 WAITING = "WAITING"
 SHOWING = "SHOWING"
 
-# --- WORK 3: who won a round ---
+# GIVEN: the three results, as the screen shows them.
 WIN = "YOU WIN"
 LOSE = "YOU LOSE"
 TIE = "TIE"
@@ -122,7 +122,7 @@ def score_line(my_wins, their_wins, opponent):
             + str(their_wins))
 
 
-# --- WORK 3: the rules ---
+# GIVEN: the rules.
 def who_won(my_pick, their_pick):
     """Return WIN, LOSE or TIE, for this robot."""
     if my_pick == their_pick:
@@ -143,7 +143,7 @@ round_number = 1
 my_pick = None
 their_pick = None
 
-# --- WORK 3: what the result needs ---
+# GIVEN: this round's result, and when it went up on the screen.
 result = TIE
 shown_at = 0
 
@@ -160,7 +160,7 @@ try:
     # GIVEN: only a robot with an opponent starts the game, so the
     # "Not registered." screen stays up.
     if opponent is not None:
-        # --- WORK 1: the first state, on the screen ---
+        # GIVEN: the first state, and its screen.
         current_state = PICKING
         sb.update_display(score_line(my_wins, their_wins, opponent),
                           current_state, "Round " + str(round_number))
@@ -192,10 +192,10 @@ try:
                 message_round, pick = read_pick_message(text)
                 # An old copy has an old round number: skip it.
                 if message_round == round_number:
-                    # --- WORK 2: keep the other robot's pick ---
+                    # Keep the other robot's pick.
                     their_pick = pick
 
-        # --- WORK 1: wait for this robot's pick, and send it ---
+        # WORK 1: PICKING. Wait for this robot's pick, and send it.
         # Left is rock, Center is paper, Right is scissors.
         if current_state == PICKING:
             # Blue: waiting for you. Magenta: the other robot picked.
@@ -224,12 +224,13 @@ try:
                                   "You: " + my_pick,
                                   "Round " + str(round_number))
 
-        # --- WORK 2: wait for the other robot's pick ---
+        # WORK 2: WAITING. Wait for the other robot's pick, then
+        # score the round.
         elif current_state == WAITING:
             sb.light_both_leds(1, 1, 0)
 
             if their_pick is not None:
-                # WORK 3: score the round and show it.
+                # Score the round and show it.
                 result = who_won(my_pick, their_pick)
                 if result == WIN:
                     my_wins = my_wins + 1
@@ -241,7 +242,7 @@ try:
                                   "Bot " + str(opponent) + ": " + their_pick,
                                   result)
 
-                # WORK 3: get ready for the next round. Both picks go
+                # Get ready for the next round. Both picks go
                 # back to None, or the next round starts with this
                 # round's picks already made.
                 round_number = round_number + 1
@@ -250,7 +251,7 @@ try:
                 shown_at = time.ticks_ms()
                 current_state = SHOWING
 
-        # --- WORK 3: show who won, then play again ---
+        # WORK 3: SHOWING. Show who won, then play again.
         elif current_state == SHOWING:
             if result == WIN:
                 sb.light_both_leds(0, 1, 0)

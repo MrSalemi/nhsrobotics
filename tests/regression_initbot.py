@@ -1,4 +1,4 @@
-# tests/regression_initbot.py -- the robot sync scripts. V09
+# tests/regression_initbot.py -- the robot sync scripts. V10
 #
 # Laptop-side tests for init_bot/initialize_robot.sh,
 # init_bot/update_firmware.sh, init_bot/register_bot.sh and
@@ -994,4 +994,106 @@ def test_setup_sourcing_does_not_kill_the_shell():
         return 0, "the calling shell died"
     if "ERREXIT_LEAKED" in proc.stdout:
         return 0, "set -e was left switched on in the calling shell"
+    return 1, ""
+
+
+# --- initialize_robot.sh: the roster check ---
+
+# One robot on a port. "exec" answers with FAKE_MAC, as a robot does,
+# with boot noise and carriage returns. Every call is logged, so a test
+# can prove nothing touched the robot after a refusal.
+ROBOT_STUB = """#!/bin/sh
+printf '%s' "$*" | tr '\\n' ' ' >> "$MPREMOTE_MARKER"
+echo >> "$MPREMOTE_MARKER"
+case "$*" in
+    "connect list")
+        echo "/dev/cu.usbmodem1101 1234 2341:056b Arduino Nano ESP32" ;;
+    *" exec "*)
+        printf 'SuperBot Init Complete.\\r\\n'
+        if [ -n "$FAKE_MAC" ]; then
+            printf 'MAC=%s\\r\\n' "$FAKE_MAC"
+        fi ;;
+esac
+exit 0
+"""
+
+ROSTER_WITH_7 = 'ROSTER = {\n    7: "%s",\n}\n' % MAC_A
+
+
+def _sync_one(mac, roster_text):
+    """Run initialize_robot.sh on a healthy tree against a stub robot.
+    Returns (proc, the mpremote calls made)."""
+    root, source = _tree(broken=False)
+    bindir = tempfile.mkdtemp()
+    marker = os.path.join(bindir, "called.log")
+    roster = os.path.join(bindir, "roster.py")
+    try:
+        stub = os.path.join(bindir, "mpremote")
+        with open(stub, "w") as handle:
+            handle.write(ROBOT_STUB)
+        os.chmod(stub, 0o755)
+        with open(roster, "w") as handle:
+            handle.write(roster_text)
+
+        env = dict(os.environ)
+        env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
+        env["MPREMOTE_MARKER"] = marker
+        env["FAKE_MAC"] = mac
+        env["ROSTER"] = roster
+        proc = subprocess.run(["bash", SCRIPT, "-d", source], env=env,
+                              capture_output=True, text=True, timeout=120)
+        calls = []
+        if os.path.exists(marker):
+            with open(marker) as handle:
+                calls = handle.read().splitlines()
+        return proc, calls
+    finally:
+        shutil.rmtree(bindir, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _touched_robot(calls):
+    """Calls past the port search and the MAC read."""
+    return [call for call in calls
+            if call != "connect list" and " exec " not in " %s " % call]
+
+
+def test_sync_refuses_a_robot_not_in_the_roster():
+    """An unregistered robot stops the sync before the robot changes,
+    and the error says how to register it."""
+    if not _have_script():
+        return 2, "initialize_robot.sh not present"
+    proc, calls = _sync_one(MAC_B, ROSTER_WITH_7)
+    if proc.returncode == 0:
+        return 0, "synced a robot that is not in the roster"
+    if _touched_robot(calls):
+        return 0, "touched the robot first: %s" % _touched_robot(calls)[0]
+    if "not in the roster" not in proc.stdout:
+        return 0, "the error does not say why:\n%s" % proc.stdout[-400:]
+    if "./register_bot.sh" not in proc.stdout:
+        return 0, "the error does not say how to register it"
+    return 1, ""
+
+
+def test_sync_lets_a_registered_robot_through():
+    """A robot in the roster passes the check and the sync goes on."""
+    if not _have_script():
+        return 2, "initialize_robot.sh not present"
+    proc, calls = _sync_one(MAC_A, ROSTER_WITH_7)
+    if "Bot 7 (%s)" % MAC_A not in proc.stdout:
+        return 0, "did not find bot 7:\n%s" % proc.stdout[-400:]
+    if not _touched_robot(calls):
+        return 0, "stopped after the check"
+    return 1, ""
+
+
+def test_sync_refuses_when_the_mac_cannot_be_read():
+    """No MAC from the robot is a stop, not a pass."""
+    if not _have_script():
+        return 2, "initialize_robot.sh not present"
+    proc, calls = _sync_one("", ROSTER_WITH_7)
+    if proc.returncode == 0:
+        return 0, "synced with no MAC address"
+    if _touched_robot(calls):
+        return 0, "touched the robot first: %s" % _touched_robot(calls)[0]
     return 1, ""

@@ -80,6 +80,10 @@ TESTS = [
      solutions.test_p11_unregistered_robot_cannot_play),
     ("P11: the scaffold runs as handed out",
      solutions.test_p11_scaffold_runs),
+    ("P11: WORK is marked in one place",
+     solutions.test_p11_scaffold_marks_work_in_one_place),
+    ("P11: the scaffold is the solution without its branches",
+     solutions.test_p11_scaffold_is_the_solution_without_its_branches),
 
     ("Line: squares up (directed)", solutions.test_line_squares_up_from_one_approach),
     ("Line: squares up (40 generated approaches)",

@@ -49,6 +49,8 @@ This is the core script that synchronizes a **single robot**.
 
 * `-p, --port`: (Optional) The specific port of the robot to initialize. If omitted, the script will automatically detect the first connected Alvik.
 
+It refuses a robot that is not in the roster, before anything on the robot changes. Register it with `./register_bot.sh <bot number>` and sync again.
+
 ### `initialize_all.sh`
 
 This is a wrapper script that finds **all connected Alvik robots** and runs `initialize_robot.sh` for each one.

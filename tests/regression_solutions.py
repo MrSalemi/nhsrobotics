@@ -954,6 +954,58 @@ def test_p11_scaffold_runs():
     return 1, ""
 
 
+def _code_lines(text):
+    """Non-blank lines that are not comments, stripped."""
+    return [line.strip() for line in text.split("\n")
+            if line.strip() and not line.strip().startswith("#")]
+
+
+def test_p11_scaffold_marks_work_in_one_place():
+    """WORK 1, 2 and 3 are named once each, all in the one block where
+    the state machine goes, and nowhere else in the file."""
+    if not os.path.exists(P11_SCAFFOLD):
+        return 2, "scaffold not written yet"
+    lines = open(P11_SCAFFOLD).read().split("\n")
+    start = [i for i, line in enumerate(lines)
+             if "===== YOUR STATE MACHINE =====" in line]
+    if len(start) != 1:
+        return 0, "expected one YOUR STATE MACHINE block, found %d" % len(start)
+    end = start[0]
+    while lines[end].strip().startswith("#"):
+        end += 1
+    for i, line in enumerate(lines):
+        if "WORK" in line and not start[0] <= i < end:
+            return 0, "line %d names WORK outside the block: %r" % (
+                i + 1, line.strip())
+    block = "\n".join(lines[start[0]:end])
+    for label in ("WORK 1", "WORK 2", "WORK 3"):
+        if block.count(label) != 1:
+            return 0, "%s appears %d times in the block" % (
+                label, block.count(label))
+    return 1, ""
+
+
+def test_p11_scaffold_is_the_solution_without_its_branches():
+    """Every line of code in the scaffold is the solution's, and the only
+    code missing is the three branches. Catches the two drifting apart."""
+    if not os.path.exists(P11_SCAFFOLD) or not _have(P11):
+        return 2, "scaffold or solution not written yet"
+    sol = open(solution(P11)).read()
+    sol = sol[sol.index('"""', 3) + 3:]
+    start = sol.index("# WORK 1: PICKING.")
+    end = sol.index("# GIVEN: a moment for the robot")
+    want = _code_lines(sol[:start] + sol[end:])
+    got = [line for line in _code_lines(open(P11_SCAFFOLD).read())
+           if line != "pass"]
+    if got != want:
+        for i, (a, b) in enumerate(zip(got, want)):
+            if a != b:
+                return 0, "code line %d: scaffold %r, solution %r" % (i, a, b)
+        return 0, "scaffold has %d code lines, solution %d" % (
+            len(got), len(want))
+    return 1, ""
+
+
 # --------------------------------------------------------------------------
 # Every solution -- shape checks that need no per-project knowledge
 # --------------------------------------------------------------------------

@@ -1,4 +1,9 @@
 #!/bin/bash
+# v34 - Refuses a robot that is not in the roster. It reads the robot's
+#       MAC address and looks it up in nhs_lib/nhs_robotics/roster.py
+#       before anything on the robot is changed. An unregistered robot
+#       cannot use the radio, and the student only finds out when the
+#       screen says "Bring me to Mr. Salemi."
 # v33 - Safe to source. Sourcing ran the whole script inside the caller's
 #       zsh: the shebang was ignored, so bash-only spellings blew up part
 #       way through; "set -e" was left switched ON in the interactive
@@ -85,7 +90,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-echo "Running initialize_robot.sh - v33 (safe to source)"
+echo "Running initialize_robot.sh - v34 (checks the roster)"
 
 # --- VALIDATION ---
 if [ -z "$SOURCE_DIR" ]; then echo "❌ ERROR: Source directory not specified. Use -d <path>."; exit 1; fi
@@ -136,6 +141,39 @@ if [ -z "$PORT" ]; then
     echo "✅ Found Alvik on port: $PORT"
 fi
 CONNECT_ARGS=("connect" "${PORT}")
+
+# --- ROSTER CHECK ---
+# Before anything on the robot changes: is this robot registered? The
+# roster maps bot number to MAC address. ROSTER=<path> overrides where it
+# lives; the tests use it.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROSTER="${ROSTER:-$HERE/../nhs_lib/nhs_robotics/roster.py}"
+echo "📇 Checking the roster..."
+READ_MAC="import network
+w = network.WLAN(network.STA_IF)
+w.active(True)
+print('MAC=' + ':'.join('%02x' % b for b in w.config('mac')))"
+MAC_OUTPUT="$(mpremote "${CONNECT_ARGS[@]}" exec "$READ_MAC" 2>&1 | tr -d '\r')" || true
+MAC="$(printf '%s\n' "$MAC_OUTPUT" \
+    | grep -oE 'MAC=([0-9a-f]{2}:){5}[0-9a-f]{2}' | tail -1 | cut -c5-)"
+if [ -z "$MAC" ]; then
+    echo "❌ ERROR: could not read the robot's MAC address. Nothing on the robot was changed."
+    echo "$MAC_OUTPUT" | sed 's/^/     /'
+    exit 1
+fi
+BOT_NUMBER=""
+if [ -f "$ROSTER" ]; then
+    BOT_NUMBER="$(sed -nE "s/^[[:space:]]*([0-9]+):[[:space:]]*\"$MAC\",?[[:space:]]*$/\1/p" "$ROSTER" | head -n 1)"
+fi
+if [ -z "$BOT_NUMBER" ]; then
+    echo "❌ ERROR: this robot ($MAC) is not in the roster. Nothing on the robot was changed."
+    echo ""
+    echo "   Register it with the number printed on it, then sync again:"
+    echo ""
+    echo "       ./register_bot.sh <bot number>"
+    exit 1
+fi
+echo "   - Bot $BOT_NUMBER ($MAC)"
 
 # --- SETUP WORKSPACE ---
 echo "------------------------------------------"

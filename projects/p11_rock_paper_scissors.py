@@ -1,12 +1,12 @@
 # Project 11: Rock Paper Scissors
-# Version: V01
+# Version: V02
 #
 # GOAL: Two robots play Rock Paper Scissors over the radio, round after
 # round, and keep score on the screen.
 #
-# YOU DESIGN THE STATES. The file gives you the radio, choosing the
-# other robot, and listening for its messages. Every state -- its name,
-# its light, its branch and its way in -- is yours.
+# Everything is given except the state machine: the three branches
+# that decide what the robot does on each pass of the loop. You write
+# them in one place, inside the loop, where it says YOUR STATE MACHINE.
 #
 # SAVE YOUR COPY FIRST: In Thonny, use File > Save As, pick the Alvik
 # (MicroPython device), and save this file as /workspace/p11.py. From
@@ -42,12 +42,15 @@ PAPER = "PAPER"
 SCISSORS = "SCISSORS"
 QUIT = "QUIT"
 
-# --- WORK 1, 2 and 3: your state names and words ---
-# HINT: one state for each thing the robot does. Waiting for your pick
-# is one. Waiting for the other robot's pick is another. Showing who
-# won is a third. Name each one here, spelled once, the way P08 and P09
-# did. Each name goes on the screen, so keep it to 16 letters or fewer.
-# The words your robot shows for a win, a loss and a tie go here too.
+# GIVEN: the three states, spelled once each.
+PICKING = "PICKING"
+WAITING = "WAITING"
+SHOWING = "SHOWING"
+
+# GIVEN: the three results, as the screen shows them.
+WIN = "YOU WIN"
+LOSE = "YOU LOSE"
+TIE = "TIE"
 
 
 # HOW TO READ A PAD ONCE: sb.held('left') is True the whole time the
@@ -119,10 +122,18 @@ def score_line(my_wins, their_wins, opponent):
             + str(their_wins))
 
 
-# --- WORK 3: the rules ---
-# HINT: write a function, who_won(my_pick, their_pick). It returns your
-# word for a win, a loss or a tie, for THIS robot. Rock beats scissors,
-# paper beats rock, and scissors beats paper.
+# GIVEN: the rules.
+def who_won(my_pick, their_pick):
+    """Return WIN, LOSE or TIE, for this robot."""
+    if my_pick == their_pick:
+        return TIE
+    if my_pick == ROCK and their_pick == SCISSORS:
+        return WIN
+    if my_pick == PAPER and their_pick == ROCK:
+        return WIN
+    if my_pick == SCISSORS and their_pick == PAPER:
+        return WIN
+    return LOSE
 
 
 # GIVEN: the game so far.
@@ -132,9 +143,9 @@ round_number = 1
 my_pick = None
 their_pick = None
 
-# --- WORK 1: your first state ---
-# Set this to the state the robot starts each round in.
-current_state = ""
+# GIVEN: this round's result, and when it went up on the screen.
+result = TIE
+shown_at = 0
 
 try:
     # GIVEN: a robot that is not registered cannot play.
@@ -149,10 +160,10 @@ try:
     # GIVEN: only a robot with an opponent starts the game, so the
     # "Not registered." screen stays up.
     if opponent is not None:
-        # --- WORK 1: the first screen ---
-        # The score, your first state's name, and the round number. Put
-        # it where the "pass" is, then delete the "pass" line.
-        pass
+        # GIVEN: the first state, and its screen.
+        current_state = PICKING
+        sb.update_display(score_line(my_wins, their_wins, opponent),
+                          current_state, "Round " + str(round_number))
 
     while opponent is not None:
 
@@ -181,22 +192,23 @@ try:
                 message_round, pick = read_pick_message(text)
                 # An old copy has an old round number: skip it.
                 if message_round == round_number:
-                    # --- WORK 2: keep the other robot's pick ---
-                    # Replace the "pass" with one line.
-                    pass
+                    # Keep the other robot's pick.
+                    their_pick = pick
 
-        # --- WORK 1: wait for your pick, and send it ---
-        # Your first state. Left is rock, Center is paper, Right is
-        # scissors. Put it where the "pass" is, then delete the "pass"
-        # line.
+        # ===== YOUR STATE MACHINE =====
+        # One if/elif chain on current_state, the way P08 built it.
+        # The guide says what each state does and how it leaves.
+        #
+        # WORK 1: the PICKING branch. Wait for this robot's pick, and
+        #         send it.
+        # WORK 2: the WAITING branch. Wait for the other robot's pick,
+        #         then score the round.
+        # WORK 3: the SHOWING branch. Show who won, then play again.
+        #         Then P08's catch-all "else" as the last thing in the
+        #         chain.
+        #
+        # Write them here, in place of the "pass" line.
         pass
-
-        # --- WORK 2: wait for the other robot's pick ---
-        # An "elif" under WORK 1.
-
-        # --- WORK 3: show who won, then play again ---
-        # Another "elif" under WORK 2. Then P08's catch-all "else" as
-        # the very last thing in the chain.
 
         # GIVEN: a moment for the robot to get on with its own work.
         time.sleep_ms(20)

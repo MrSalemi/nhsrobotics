@@ -139,6 +139,12 @@ def main():
                     regression_initbot.test_register_force_moves_a_robot)
     runner.run_test("Roster: the refusal names -f",
                     regression_initbot.test_register_refusal_names_the_fix)
+    runner.run_test("Sync: refuses a robot not in the roster",
+                    regression_initbot.test_sync_refuses_a_robot_not_in_the_roster)
+    runner.run_test("Sync: lets a registered robot through",
+                    regression_initbot.test_sync_lets_a_registered_robot_through)
+    runner.run_test("Sync: no MAC address is a stop",
+                    regression_initbot.test_sync_refuses_when_the_mac_cannot_be_read)
     runner.run_test("Setup: registers, then syncs",
                     regression_initbot.test_setup_registers_then_syncs)
     runner.run_test("Setup: passes -f, -c and -d on",
