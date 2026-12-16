@@ -122,13 +122,16 @@ CLASS_DEV_DIR="$HOME/mnt/Class Development" ../shared/build-all.sh -d p09.md
 the current build, and the class is working it now.** P11's guide V05, scaffold V05 and solution V07 are
 deployed. Robots now pair over the radio with `sb.pair()`; the roster is gone
 ([DECISIONS #64](DECISIONS.md), [docs/radio_connection.md](docs/radio_connection.md)).
-A robot keeps its number in NVS, set with `init_bot/set_bot_number.sh`.
-Not yet run on a robot: first check is `./set_bot_number.sh 7`, then `-c`,
-on one robot, then sync the new library to every robot.
-Students who started from scaffold V01-V03 call `sb.get_other_bots()`, which
-is gone. After the sync, they replace the GIVEN start-up block (from
-`me = sb.get_bot_number()` through `opponent = choose_opponent(...)`) with
-`opponent = sb.pair("Play")`.
+A robot keeps its number in NVS. One with no number asks "Which bot am I?"
+the first time it runs, so students set their own; only
+`init_bot/set_bot_number.sh -c` clears one.
+~~Not yet run on a robot: first check is `./set_bot_number.sh 7`, then `-c`,
+on one robot, then sync the new library to every robot.~~ — 2026-12-15:
+superseded, no numbering pass is needed; Ray syncs each robot with
+`./initialize_robot.sh -d nhs_robot` as students line up, and they pick
+their number on the first run.
+Students had made little progress on scaffolds V01-V03, so they restart from
+scaffold V05 after the sync (Ray, 2026-12-15).
 
 
 **This repo also carries the Physics and Engineering robot payloads.**
@@ -173,6 +176,22 @@ see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_li
 
 
 ## What's done
+
+**2026-12-15 — P11 rebuilt, and robots pair over the radio.**
+
+- **P11 guide V05, scaffold V05, solution V07**, deployed. The guide explains
+  the game and the state machine first; WORK 1-3 are marked in one place in
+  the scaffold and are build steps, not grading points.
+- **The roster is gone** ([DECISIONS #64](DECISIONS.md)). New `memory.py`
+  (NVS) and `pairing.py`; `radio.py` V04 and `superbot.py` V08 add
+  `sb.pair()`, `sb.send()`, `sb.broadcast()`, `sb.receive()`.
+  `register_bot.sh` and `roster.py` are deleted; `set_bot_number.sh` is new.
+  Design in `docs/radio_connection.md`.
+- **Tests:** `regression_pairing.py` runs several robots on a simulated radio
+  (`tests/tb/air.py`); every check is mutation-tested. Host suite 171 pass,
+  1 fail (the P10 obstacle check, which was failing before), 9 skip.
+- **Review gauntlet:** student, PEP, architect and Ray judges all gave a
+  thumbs up in round 3.
 
 **2026-10-22/23 — P09 rebuilt as the term-ending project, and the tests that
 would have caught its breakage.**
@@ -439,6 +458,10 @@ to 1.2 after comparing rendered pages, which gave back four sheets a student and
 reads better. See [DECISIONS #46](DECISIONS.md).
 
 ## What's open
+
+**The radio library has not run on a robot yet.** First real test is P11 in
+class after the sync. The host suite's P10 obstacle check fails (drove into
+the obstacle at (76.3, 7.9)); it was failing before the radio work.
 
 **Term 2 project to come back to: the Box Bulldozer** — 2026-10-13
 
