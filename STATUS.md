@@ -372,10 +372,8 @@ Sunday morning.
 - **P01-P06 are rebuilt and in the new voice.** Version and approval status
   live in [REFERENCE.md](REFERENCE.md) in this folder. P04 is rebuilt but Ray has not
   approved it.
-- **The fall calendar lives in [CALENDAR.md](CALENDAR.md)**, re-cut from the
-  live Google Sheet on 2026-09-19. Every due date from P01 on has moved at
-  least once since the first capture, most recently when the 9/18 sick day
-  pushed the column. Read CALENDAR.md, not the list that used to sit here.
+- **Dates live in the Red Blue 2627 sheet.** Read it directly. The
+  `CALENDAR.md` copy was retired 2026-12-17 (planning DECISIONS #45).
   There is still **no P10 anywhere in the sheet.**
 - **Term 1 is 22 Red class days, 8/28-10/30** — counted from the sheet.
 - **P09's build window is two periods**, with the battles now on 11/3 and 11/5.
