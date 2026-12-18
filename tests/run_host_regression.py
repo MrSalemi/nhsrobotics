@@ -1,6 +1,6 @@
 # tests/run_host_regression.py
 #
-# The laptop half of the regression suite. V05
+# The laptop half of the regression suite. V06
 #
 #     python3 tests/run_host_regression.py
 #
@@ -162,6 +162,20 @@ def main():
     runner.run_test(
         "Number: sourcing does not kill the shell",
         regression_initbot.test_number_sourcing_does_not_kill_the_shell)
+    runner.run_test("All: green only after each sync",
+                    regression_initbot.test_all_lights_green_after_each_sync)
+    runner.run_test("All: a robot left in is synced once",
+                    regression_initbot.test_all_syncs_a_robot_once)
+    runner.run_test("All: a swapped-in robot is synced",
+                    regression_initbot.test_all_picks_up_a_swapped_robot)
+    runner.run_test(
+        "All: a failed sync is red and the rest go on",
+        regression_initbot.test_all_a_failed_sync_is_red_and_the_rest_go_on)
+    runner.run_test("All: names the bot number",
+                    regression_initbot.test_all_names_the_bot_number)
+    runner.run_test(
+        "All: sourcing does not kill the shell",
+        regression_initbot.test_all_sourcing_does_not_kill_the_shell)
 
     print("\n--- Running Alvik Doctor Tests ---")
     import regression_doctor

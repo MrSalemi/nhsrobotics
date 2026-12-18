@@ -119,7 +119,7 @@ CLASS_DEV_DIR="$HOME/mnt/Class Development" ../shared/build-all.sh -d p09.md
 ## Current unit
 
 **2026-12-15: P10 The Line Racer is finished. P11 Rock, Paper, Scissors is
-the current build, and the class is working it now.** P11's guide V05, scaffold V05 and solution V07 are
+the current build, and the class is working it now.** P11's guide V06, scaffold V05 and solution V07 are
 deployed. Robots now pair over the radio with `sb.pair()`; the roster is gone
 ([DECISIONS #64](DECISIONS.md), [docs/radio_connection.md](docs/radio_connection.md)).
 A robot keeps its number in NVS. One with no number asks "Which bot am I?"
@@ -169,7 +169,7 @@ it is not in the calendar.
 | P08 | The Security Bot — patrol, stop and warn, and run away. Introduces the state machine | Guide V05, scaffold V04, solution V04. Being taught now, due 10/30. |
 | P09 | The Sumo Bot — patrol, turn at the rim, plus two states the student designs | Guide V05, scaffold V05, solution V05 (WORK 1 only). Deployed. Never run on a robot. |
 | P10 | The Line Racer | Finished. |
-| P11 | Rock, Paper, Scissors — two robots pair over the radio and play | Guide V05, scaffold V05, solution V07. Deployed. Radio library not yet run on a robot. |
+| P11 | Rock, Paper, Scissors — two robots pair over the radio and play | Guide V06, scaffold V05, solution V07. Deployed. Radio library not yet run on a robot. |
 
 **P08 is no longer the line-sensor project.** Line alignment moved to Term 2 —
 see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_line_alignment.py`.

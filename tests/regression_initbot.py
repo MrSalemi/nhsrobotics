@@ -1,8 +1,8 @@
-# tests/regression_initbot.py -- the robot sync scripts. V11
+# tests/regression_initbot.py -- the robot sync scripts. V12
 #
 # Laptop-side tests for init_bot/initialize_robot.sh,
-# init_bot/update_firmware.sh, init_bot/set_bot_number.sh and
-# init_bot/setup_bot.sh. No robot: mpremote
+# init_bot/update_firmware.sh, init_bot/set_bot_number.sh,
+# init_bot/setup_bot.sh and init_bot/initialize_all.sh. No robot: mpremote
 # is replaced with a stub on PATH that records having been called, which
 # is how these prove WHEN a check runs and not merely that it exists.
 #
@@ -849,6 +849,186 @@ def test_number_sourcing_does_not_kill_the_shell():
     if not os.path.exists(SET_NUMBER_SCRIPT):
         return 2, "set_bot_number.sh not present"
     proc, _ = _number(["7"], ports=0, sourced=True)
+    if "ALIVE" not in proc.stdout:
+        return 0, "the calling shell died"
+    if "ERREXIT_LEAKED" in proc.stdout:
+        return 0, "set -e was left switched on in the calling shell"
+    return 1, ""
+
+
+# --- initialize_all.sh ---
+
+ALL_SCRIPT = os.path.join(REPO, "init_bot", "initialize_all.sh")
+
+# Plays the robots. "connect list" answers with the next entry of
+# FAKE_POLLS, a "|"-separated list of looks, each a space-separated list
+# of port suffixes; the last look repeats. "exec" logs which colour the
+# robot was lit and answers with its number from FAKE_BOTS
+# ("1100=7 1101=3").
+WATCH_STUB = """#!/bin/sh
+if [ "$*" = "connect list" ]; then
+    n=$(cat "$POLL_COUNT" 2>/dev/null || echo 0)
+    echo $((n + 1)) > "$POLL_COUNT"
+    look=$(printf '%s' "$FAKE_POLLS" | awk -F'|' -v n=$((n + 1)) \\
+        '{ if (n > NF) n = NF; print $n }')
+    for p in $look; do
+        echo "/dev/cu.usbmodem$p 1234 2341:056b Arduino Nano ESP32"
+    done
+    exit 0
+fi
+port=$2
+code=$4
+colour=other
+case "$code" in
+    *"Pin(46, Pin.OUT).value(1)"*"Pin(0, Pin.OUT).value(0)"*) colour=green ;;
+    *"Pin(46, Pin.OUT).value(0)"*"Pin(0, Pin.OUT).value(1)"*) colour=red ;;
+esac
+echo "light $port $colour" >> "$STEP_LOG"
+suffix=${port#/dev/cu.usbmodem}
+for pair in $FAKE_BOTS; do
+    case "$pair" in "$suffix="*) printf 'BOT=%s\\r\\n' "${pair#*=}"; exit 0 ;; esac
+done
+printf 'BOT=none\\r\\n'
+exit 0
+"""
+
+# Stands in for initialize_robot.sh: logs the port it was given, and
+# fails for a port whose suffix is in FAIL_PORTS.
+SYNC_STUB = """#!/bin/sh
+while [ $# -gt 0 ]; do
+    case "$1" in -p) port=$2; shift 2 ;; *) shift ;; esac
+done
+echo "sync $port" >> "$STEP_LOG"
+case " $FAIL_PORTS " in *" ${port#/dev/cu.usbmodem} "*) exit 1 ;; esac
+exit 0
+"""
+
+
+def _watch(polls, bots="", fail="", sourced=False):
+    """Run initialize_all.sh against stub robots for len(polls) looks.
+
+    Returns (proc, steps), steps being every sync and light in order,
+    with the ports shortened to their suffix.
+    """
+    bindir = tempfile.mkdtemp()
+    log = os.path.join(bindir, "steps.log")
+    try:
+        for name, body in (("mpremote", WATCH_STUB),
+                           ("initialize", SYNC_STUB)):
+            path = os.path.join(bindir, name)
+            with open(path, "w") as handle:
+                handle.write(body)
+            os.chmod(path, 0o755)
+
+        env = dict(os.environ)
+        env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
+        env["FAKE_POLLS"] = "|".join(polls)
+        env["FAKE_BOTS"] = bots
+        env["FAIL_PORTS"] = fail
+        env["STEP_LOG"] = log
+        env["POLL_COUNT"] = os.path.join(bindir, "polls")
+        env["INITIALIZE"] = os.path.join(bindir, "initialize")
+        env["POLL_SECONDS"] = "0"
+        env["MAX_POLLS"] = str(len(polls))
+
+        if sourced:
+            command = ["bash", "-c",
+                       ". '%s' -d nhs_robot >/dev/null 2>&1\necho ALIVE\n"
+                       "case $- in *e*) echo ERREXIT_LEAKED ;; esac\n"
+                       % ALL_SCRIPT]
+        else:
+            command = ["bash", ALL_SCRIPT, "-d", "nhs_robot"]
+        proc = subprocess.run(command, env=env, capture_output=True,
+                              text=True, timeout=60)
+        steps = []
+        if os.path.exists(log):
+            with open(log) as handle:
+                steps = [line.replace("/dev/cu.usbmodem", "")
+                         for line in handle.read().splitlines()]
+        return proc, steps
+    finally:
+        shutil.rmtree(bindir, ignore_errors=True)
+
+
+def test_all_lights_green_after_each_sync():
+    """Each robot is synced, THEN lit green, before the next is touched.
+
+    Green means "unplug me". Lit before its own sync is done, it would
+    send a half-synced robot back to a student.
+    """
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, steps = _watch(["1100 1101"])
+    if proc.returncode != 0:
+        return 0, "failed:\n%s" % proc.stdout[-400:]
+    want = ["sync 1100", "light 1100 green",
+            "sync 1101", "light 1101 green"]
+    if steps != want:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_all_syncs_a_robot_once():
+    """A robot left plugged in is not synced again on the next look."""
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, steps = _watch(["1100", "1100", "1100"])
+    if steps != ["sync 1100", "light 1100 green"]:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_all_picks_up_a_swapped_robot():
+    """Unplug one, plug the next into the same socket: it gets synced.
+
+    The Mac names a port after the socket, so the new robot has the old
+    one's port name. Only seeing the port go away tells them apart.
+    """
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, steps = _watch(["1100", "", "1100", "1100 1101"])
+    want = ["sync 1100", "light 1100 green",
+            "sync 1100", "light 1100 green",
+            "sync 1101", "light 1101 green"]
+    if steps != want:
+        return 0, "ran %s" % steps
+    return 1, ""
+
+
+def test_all_a_failed_sync_is_red_and_the_rest_go_on():
+    """A robot that fails lights red, is not retried, and does not stop
+    the robots after it."""
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, steps = _watch(["1100 1101", "1100 1101"], fail="1100")
+    want = ["sync 1100", "light 1100 red",
+            "sync 1101", "light 1101 green"]
+    if steps != want:
+        return 0, "ran %s" % steps
+    if "FAILED" not in proc.stdout:
+        return 0, "the failure was not reported:\n%s" % proc.stdout[-400:]
+    return 1, ""
+
+
+def test_all_names_the_bot_number():
+    """A robot with a number is reported as Bot n; one without, by port."""
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, _ = _watch(["1100 1101"], bots="1100=7")
+    if "DONE: Bot 7 on /dev/cu.usbmodem1100." not in proc.stdout:
+        return 0, "Bot 7 not named:\n%s" % proc.stdout[-400:]
+    if "DONE: /dev/cu.usbmodem1101." not in proc.stdout:
+        return 0, "the unnumbered robot not named by port:\n%s" \
+            % proc.stdout[-400:]
+    return 1, ""
+
+
+def test_all_sourcing_does_not_kill_the_shell():
+    """`. ./initialize_all.sh -d nhs_robot` must not close the terminal
+    or leave set -e on."""
+    if not os.path.exists(ALL_SCRIPT):
+        return 2, "initialize_all.sh not present"
+    proc, _ = _watch([""], sourced=True)
     if "ALIVE" not in proc.stdout:
         return 0, "the calling shell died"
     if "ERREXIT_LEAKED" in proc.stdout:

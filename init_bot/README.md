@@ -61,7 +61,7 @@ This is the core script that synchronizes a **single robot**.
 
 ### `initialize_all.sh`
 
-This is a wrapper script that finds **all connected Alvik robots** and runs `initialize_robot.sh` for each one.
+Syncs every robot plugged in, then keeps watching until Ctrl-C. When a robot is done, its Nano LED (the small light by the USB port) turns green and the script prints its bot number, if it has one. Unplug it and plug in the next. A robot whose sync failed turns red and is not retried until it is unplugged.
 
 **Usage:**
 
@@ -72,6 +72,8 @@ This is a wrapper script that finds **all connected Alvik robots** and runs `ini
 **Arguments:**
 
 * `-d, --dir`: (Required) The path to the local source directory that will be mirrored on all connected robots.
+
+* `-c, --clean-workspace`: (Optional) Wipes each robot's `/workspace` and `main.py`.
 
 ## The `.robotignore` File
 
