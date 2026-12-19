@@ -1,6 +1,6 @@
 # tests/regression_move.py -- the physics motion program. V02
 #
-# Runs init_bot/phy_robot/move.py, unmodified, inside the testbench. No
+# Runs physics/move.py, unmodified, inside the testbench. No
 # robot: the fakes stand in for the hardware and the program's own sleep
 # drives a simulated clock, so a whole run finishes in milliseconds.
 #
@@ -20,7 +20,7 @@ import tempfile
 from tb.env import Environment, REPO
 from tb.plant import Plant, DEFAULT_DEFECTS
 
-DUT = os.path.join(REPO, "init_bot", "phy_robot", "move.py")
+DUT = os.path.join(REPO, "physics", "move.py")
 
 READINGS = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
 

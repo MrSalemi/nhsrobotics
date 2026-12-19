@@ -25,6 +25,7 @@ for path in (HERE, os.path.join(REPO, "nhs_lib")):
 from regression_utils import RegressionRunner
 import regression_solutions as solutions
 import regression_move as move
+import regression_mars_rover as mars_rover
 
 
 TESTS = [
@@ -120,7 +121,7 @@ TESTS = [
     ("Line: works with no screen", solutions.test_line_works_with_no_screen),
     ("Line: Cancel stops it", solutions.test_line_cancel_stops_it),
 
-    # Physics -- init_bot/phy_robot/move.py
+    # Physics -- physics/move.py
     ("Move: constant holds its speed",
      move.test_constant_holds_its_speed),
     ("Move: accelerate forwards matches the profile",
@@ -179,7 +180,7 @@ TESTS = [
      move.test_it_never_asks_for_more_than_the_robot_has),
     ("Move: drive() is not re-issued every pass",
      move.test_drive_is_not_re_issued_every_pass),
-]
+] + mars_rover.TESTS
 
 
 def main():

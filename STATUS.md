@@ -137,18 +137,26 @@ scaffold V05 after the sync (Ray, 2026-12-15).
 
 
 **This repo also carries the Physics and Engineering robot payloads.**
-`init_bot/` holds four source trees — `nhs_robot`, `phy_robot`, `eng_bot`
+~~`init_bot/` holds four source trees — `nhs_robot`, `phy_robot`, `eng_bot`
 and the `factory_alivk` archive — and all three live ones point `lib` at
-the same `../../nhs_lib`. So a physics program is built and synced from
-here even though the physics *course* lives in the `physics` vault.
+the same `../../nhs_lib`.~~ — 2026-12-19: `init_bot/phy_robot/` is gone
+([DECISIONS #66](DECISIONS.md)). Physics programs (`marsRoverDrop.py`, `move.py`) live in `physics/`,
+symlinked into `init_bot/nhs_robot/physics` alongside `lib`, `projects`, and
+`tests`. (`STATION_CARD.md` moved to `physics/guides/unit-01/`.)
+`init_bot/` holds `nhs_robot`, `eng_bot`, and the `factory_alivk` archive.
+So a physics program is built and synced from here even though the physics
+*course* lives in the `physics` vault.
 
 ~~As of 2026-09-04 `phy_robot` boots into `accelerator.py`, the lesson 1.8
 constant-acceleration activity~~ — 2026-09-08: superseded. `accelerator.py`
 became **`move.py`** and grew from one acceleration profile into three
 selectable modes — STOPPED, CONSTANT and ACCELERATE — picked with
 left/right and locked with OK, so one program serves three stations.
-`phy_robot/main.py` imports `move`. `marsRoverDrop.py` is still on the
-robot and is wanted later.
+~~`phy_robot/main.py` imports `move`. `marsRoverDrop.py` is still on the
+robot and is wanted later.~~ — 2026-12-19: `phy_robot/` is removed. Both
+`marsRoverDrop.py` (V10, for Physics Lab 05.06) and `move.py` sit in
+`physics/` on every synced `nhs_robot`; import `physics.marsRoverDrop` or
+`physics.move`, or copy into `/workspace`.
 
 **P00 First Lights is new, and P08-P09 have still never been run on a robot.** — 2026-10-11: P07 has run on real robots, and the class has already turned it in, ahead of the sheet (Ray).
 
@@ -178,6 +186,27 @@ see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_li
 
 
 ## What's done
+
+**2026-12-19 — `phy_robot/` removed into `physics/`, and `marsRoverDrop.py` V10.**
+
+- **`init_bot/phy_robot/` is deleted** ([DECISIONS #66](DECISIONS.md)).
+  `marsRoverDrop.py` and `move.py` moved to `physics/`, symlinked as
+  `init_bot/nhs_robot/physics -> ../../physics`. `STATION_CARD.md` moved to
+  `~/vaults/physics/guides/unit-01/`.
+- **`physics/marsRoverDrop.py` V10:** fixed fatal `oLED` import
+  (now `OLED`, checking `self.oled.display is not None`), switched
+  `GRAVITY_EARTH` to `10.0` (limit `5.4 N` matching `g = 10 m/s²` on
+  `L0506.md` V08), made `get_g_force()` None-safe, kept `initial_g` as the
+  starting `max_g_seen`, dropped the OLED write during the 500 ms capture
+  window, polled with `sleep_ms(1)`, rounded the `SAFE`/`FAIL` comparison to
+  match the displayed 1-decimal numbers, shortened line 1 to `Peak: X.X N`,
+  and added Cancel exits plus a non-blocking result blink loop.
+- **Tests and docs:** added `get_accelerations()` and `OLED` fakes to
+  `tests/tb/` and 11 checks in `tests/regression_mars_rover.py` wired into
+  `tests/run_solution_regression.py` (mutation-tested `initial_g` retention
+  and rounded `SAFE`/`FAIL` boundary). Updated `regression_move.py`,
+  `regression_initbot.py`, `init_bot/setup_bot.sh`, `init_bot/README.md`,
+  and `REFERENCE.md`.
 
 **2026-12-18 — `initialize_all.sh` keeps watching, and P11 guide V06.**
 

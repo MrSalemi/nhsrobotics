@@ -77,7 +77,7 @@ def _tree(broken=False):
     with open(os.path.join(source, "main.py"), "w") as handle:
         handle.write("import present\n")
 
-    # src/lib -> ../reallib, the same shape as phy_robot/lib.
+    # src/lib -> ../reallib, the same shape as nhs_robot/lib.
     os.symlink(os.path.join("..", "reallib"), os.path.join(source, "lib"))
 
     # And inside it, a link standing in for arduino_alvik.
@@ -294,7 +294,7 @@ def test_the_real_source_trees_are_intact():
     if not _have_script():
         return 2, "initialize_robot.sh not present"
     broken = []
-    for name in ("nhs_robot", "phy_robot", "eng_bot"):
+    for name in ("nhs_robot", "eng_bot"):
         tree = os.path.join(REPO, "init_bot", name)
         if not os.path.isdir(tree):
             continue
@@ -646,10 +646,10 @@ def test_setup_passes_clean_and_tree():
     """-c and -d go to the sync."""
     if not os.path.exists(SETUP_SCRIPT):
         return 2, "setup_bot.sh not present"
-    proc, steps = _setup(["-c", "-d", "phy_robot", "7"])
+    proc, steps = _setup(["-c", "-d", "eng_bot", "7"])
     if proc.returncode != 0:
         return 0, "failed:\n%s" % proc.stdout[-400:]
-    tree = os.path.join(REPO, "init_bot", "phy_robot")
+    tree = os.path.join(REPO, "init_bot", "eng_bot")
     want = ["set_number 7",
             "initialize -d %s -p /dev/cu.usbmodem1100 -c" % tree]
     if steps != want:

@@ -27,7 +27,7 @@ Sets up **one robot** from scratch. It gives the robot the number printed on it,
 ```
 ./setup_bot.sh 7                  # number it Bot 7, then sync
 ./setup_bot.sh -c 7               # also wipe /workspace and main.py
-./setup_bot.sh -d phy_robot 7     # sync a different tree
+./setup_bot.sh -d eng_bot 7       # sync a different tree
 ```
 
 If numbering fails, nothing is synced.

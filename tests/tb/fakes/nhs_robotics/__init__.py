@@ -123,6 +123,58 @@ class NanoLED:
         self.set_rgb(0, 0, 0)
 
 
+class _FakeDisplay:
+    """Minimal ssd1306 stand-in that records text lines and graphics draws."""
+
+    def __init__(self):
+        self._lines = {0: "", 10: "", 20: ""}
+        self._gfx_count = 0
+
+    def fill(self, color):
+        if color == 0:
+            self._lines = {0: "", 10: "", 20: ""}
+            self._gfx_count = 0
+
+    def text(self, s, x, y):
+        if y in self._lines:
+            self._lines[y] = str(s)
+
+    def fill_rect(self, x, y, w, h, color):
+        self._gfx_count += 1
+
+    def line(self, x0, y0, x1, y1, color):
+        self._gfx_count += 1
+
+    def show(self):
+        monitor = wiring.active().monitor
+        monitor.record("display", self._lines[0], self._lines[10], self._lines[20])
+        if self._gfx_count:
+            monitor.record("display_gfx", self._gfx_count)
+
+
+class OLED:
+    """Stand-in for peripherals.OLED; sets display=None when OLED is absent."""
+
+    def __init__(self, i2c_driver=None):
+        if wiring.active().plant.defects["oled_present"]:
+            self.display = _FakeDisplay()
+        else:
+            self.display = None
+
+    def clear(self):
+        if self.display:
+            self.display.fill(0)
+            self.display.show()
+
+    def show_lines(self, line1="", line2="", line3=""):
+        if self.display:
+            self.display.fill(0)
+            self.display.text(str(line1), 0, 0)
+            self.display.text(str(line2), 0, 10)
+            self.display.text(str(line3), 0, 20)
+            self.display.show()
+
+
 class Button:
     """Rising-edge detector, same contract as the real one."""
 

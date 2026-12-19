@@ -315,6 +315,12 @@ class Plant:
         yaw = (self.theta + self.defects["yaw_offset_deg"]) % 360.0
         return (0.0, 0.0, yaw)
 
+    def get_accelerations(self):
+        """(ax, ay, az) in Gs. Rest is 1 G along z; dead sensors return None."""
+        if self.elapsed_ms < self.defects["sensor_dead_ms"]:
+            return (None, None, None)
+        return (0.0, 0.0, 1.0)
+
     def sensor_positions(self):
         radians = math.radians(self.theta)
         forward = (math.cos(radians), math.sin(radians))

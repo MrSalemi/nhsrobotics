@@ -869,3 +869,14 @@ noted, a decision affects both repos.
     the start, as V03 did (a swapped-in robot was never synced). Stopping
     the whole run on one failed robot, as V03's `set -e` did.
     — 2026-12-18
+
+66. **`init_bot/phy_robot/` is removed. Physics programs live in `physics/`,
+    symlinked into `init_bot/nhs_robot/physics`.** *(affects `robotics`:
+    `physics/`, `init_bot/nhs_robot/`, `tests/`.)* A second robot tree
+    duplicated `lib`, `demo`, `resources`, and utility scripts for two
+    physics programs (`marsRoverDrop.py`, `move.py`; `STATION_CARD.md` moved
+    to `physics/guides/unit-01/`).
+    Keeping them in `physics/` and linking that folder into `nhs_robot/`
+    means one robot image to maintain; a program can be imported directly
+    (`import physics.marsRoverDrop`) or copied into `/workspace`.
+    — 2026-12-19

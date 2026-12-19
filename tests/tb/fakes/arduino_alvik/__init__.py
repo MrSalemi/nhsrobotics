@@ -79,6 +79,9 @@ class ArduinoAlvik:
     def get_orientation(self):
         return wiring.active().plant.get_orientation()
 
+    def get_accelerations(self):
+        return wiring.active().plant.get_accelerations()
+
     # --- sensors ---
 
     def get_line_sensors(self):

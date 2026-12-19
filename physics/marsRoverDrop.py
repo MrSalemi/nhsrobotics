@@ -1,25 +1,25 @@
-# V09
+# V10
 # This code written with the help of Gemini Pro
 from arduino_alvik import ArduinoAlvik
-from nhs_robotics import oLED
+from nhs_robotics import OLED
 from time import sleep_ms, ticks_ms, ticks_diff
 import math
 
 # --- CONFIGURATION ---
 # Mass of the Alvik Robot (kg)
-ROBOT_MASS = 0.20 
+ROBOT_MASS = 0.20
 
-# Earth Gravity (m/s^2) - Used for Force Calc
-GRAVITY_EARTH = 9.81
+# Earth Gravity (m/s^2) - Matches g = 10 m/s^2 on the Lab 05.06 sheet
+GRAVITY_EARTH = 10.0
 
 # Mars Gravity (m/s^2) - Used for Mars Eq Calc
 GRAVITY_MARS = 3.71
 
 # Structural Limit in Gs (Earth Gs)
-STRUCTURAL_INTEGRITY_LIMIT = 2.7 
+STRUCTURAL_INTEGRITY_LIMIT = 2.7
 
 # Calculate the Safety Limit in Newtons (The Target)
-# F = m * a -> 0.20 * (2.7 * 9.81)
+# F = m * a -> 0.20 * (2.7 * 10.0) = 5.4 N
 SAFE_FORCE_NEWTONS = ROBOT_MASS * (STRUCTURAL_INTEGRITY_LIMIT * GRAVITY_EARTH)
 
 # Threshold to detect that the drop has started/touchdown occurred (in Gs)
@@ -30,12 +30,13 @@ class MarsRover:
         self.alvik = ArduinoAlvik()
         self.alvik.begin()
         
-        # Initialize OLED
+        # Initialize OLED (OLED.__init__ swallows I2C errors and leaves display=None)
         try:
-            self.oled = oLED()
-            self.oled_active = True
+            self.oled = OLED()
+            self.oled_active = self.oled.display is not None
         except Exception as e:
             print(f"OLED Error: {e}")
+            self.oled = None
             self.oled_active = False
 
         # Wait a moment for sensors to stabilize
@@ -85,9 +86,11 @@ class MarsRover:
 
     def get_g_force(self):
         """Reads accelerometer and calculates total G-force magnitude."""
-        # get_accelerations returns (x, y, z) in Gs
+        # get_accelerations returns (x, y, z) in Gs (or None before first packet)
         ax, ay, az = self.alvik.get_accelerations()
-        
+        if ax is None or ay is None or az is None:
+            return 0.0
+
         # Calculate magnitude using Pythagorean theorem
         magnitude = math.sqrt(ax**2 + ay**2 + az**2)
         return magnitude
@@ -106,6 +109,9 @@ class MarsRover:
         led_on = False
         
         while True:
+            if self.alvik.get_touch_cancel():
+                return None
+
             # 1. Non-blocking Blink Logic (Radar Ping effect)
             now = ticks_ms()
             if ticks_diff(now, last_blink) > 500: # Blink every 500ms
@@ -121,27 +127,27 @@ class MarsRover:
             
             # If we detect a spike greater than our trigger, touchdown has started
             if current_g > TOUCHDOWN_TRIGGER:
-                return self.measure_impact()
+                return self.measure_impact(current_g)
             
-            # Small delay to prevent CPU hogging
-            sleep_ms(5)
+            # Yield briefly so the background UART thread stays fed
+            sleep_ms(1)
 
-    def measure_impact(self):
+    def measure_impact(self, initial_g):
         """State 2: Touchdown Detected. Measuring peak force."""
         print("Touchdown detected! Analyzing structural integrity...")
         self.set_color(1, 0, 1) # Purple during calculation
-        self.update_display("IMPACT DETECTED", "Analyzing...")
+        # No OLED write here: full-screen I2C transfer blocks during the impact peak.
         
-        max_g_seen = 0.0
+        max_g_seen = initial_g
         start_time = ticks_ms()
         
         # Monitor for 500ms to capture the full crash peak
-        # Loop runs as fast as possible (no sleep) to catch peaks
+        # sleep_ms(1) lets ArduinoAlvik._update run and advance simulated time
         while ticks_diff(ticks_ms(), start_time) < 500:
             current_g = self.get_g_force()
             if current_g > max_g_seen:
                 max_g_seen = current_g
-            # No sleep here for max sampling rate
+            sleep_ms(1)
             
         return max_g_seen
 
@@ -151,7 +157,7 @@ class MarsRover:
         # --- PHYSICS CALCULATIONS ---
         # 1. Force in Newtons (Real Impact Force)
         # F = m * a
-        # a = peak_g * 9.81 (convert Gs to m/s^2)
+        # a = peak_g * 10.0 (convert Gs to m/s^2)
         acceleration_ms2 = peak_g * GRAVITY_EARTH
         force_newtons = ROBOT_MASS * acceleration_ms2
         
@@ -165,16 +171,17 @@ class MarsRover:
         print(f"Force:  {force_newtons:.2f} N")
         print(f"Mars Eq:{mars_gs:.2f} G")
         
-        survived = peak_g < STRUCTURAL_INTEGRITY_LIMIT
+        # Compare rounded 1-decimal values so the screen never contradicts SAFE/FAIL
+        survived = round(force_newtons, 1) < round(SAFE_FORCE_NEWTONS, 1)
         
         status_text = "STATUS: SAFE" if survived else "STATUS: FAIL"
         
         # Update OLED - Prioritize the Target Comparison
-        # Line 1: Force: 7.2 N
-        # Line 2: Limit: 5.3 N
+        # Line 1: Peak: 7.2 N   (fits left of skull at x=110)
+        # Line 2: Limit: 5.4 N
         # Line 3: STATUS: SAFE (or FAIL)
         self.update_display(
-            f"Force: {force_newtons:.1f} N",
+            f"Peak: {force_newtons:.1f} N",
             f"Limit: {SAFE_FORCE_NEWTONS:.1f} N",
             status_text
         )
@@ -188,30 +195,46 @@ class MarsRover:
         else:
             print("Mission Status: FAILURE. Critical structural damage.")
 
+        last_blink = ticks_ms()
+        led_on = True
+        if survived:
+            self.set_color(0, 1, 0) # Green
+        else:
+            self.set_color(1, 0, 0) # Red
+
         while True:
-            # Blink Result
-            if survived:
-                self.set_color(0, 1, 0) # Green
-            else:
-                self.set_color(1, 0, 0) # Red
-            
-            sleep_ms(300)
-            self.set_color(0, 0, 0)
-            sleep_ms(300)
+            now = ticks_ms()
+            if ticks_diff(now, last_blink) >= 300:
+                led_on = not led_on
+                if not led_on:
+                    self.set_color(0, 0, 0)
+                elif survived:
+                    self.set_color(0, 1, 0) # Green
+                else:
+                    self.set_color(1, 0, 0) # Red
+                last_blink = now
+
+            if self.alvik.get_touch_cancel():
+                return False
 
             # Check for Reset Button (Button OK/A) to reboot system
-            if self.alvik.get_touch_ok(): 
+            if self.alvik.get_touch_ok():
                 print("Rebooting Landing Systems...")
                 self.update_display("REBOOTING...", "Please wait")
                 # Debounce: wait for button release
                 while self.alvik.get_touch_ok():
-                    sleep_ms(50)
-                break
+                    sleep_ms(20)
+                return True
+
+            sleep_ms(20)
 
     def run(self):
         while True:
             peak_force = self.wait_for_descent()
-            self.show_mission_status(peak_force)
+            if peak_force is None:
+                break
+            if not self.show_mission_status(peak_force):
+                break
 
 # Main Execution
 rover = None

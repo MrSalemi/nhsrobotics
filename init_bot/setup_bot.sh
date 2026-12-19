@@ -9,7 +9,7 @@
 # Usage:
 #     ./setup_bot.sh 7                  number it Bot 7, sync nhs_robot
 #     ./setup_bot.sh -c 7               also wipe /workspace and main.py
-#     ./setup_bot.sh -d phy_robot 7     sync a different tree
+#     ./setup_bot.sh -d eng_bot 7       sync a different tree
 #
 # Plug in exactly one robot.
 #
@@ -76,7 +76,7 @@ case "$NUMBER" in
     *[!0-9]*) die "the bot number must be a whole number, not '$NUMBER'" ;;
 esac
 
-# A tree name is looked for beside this script, so "-d phy_robot" works
+# A tree name is looked for beside this script, so "-d eng_bot" works
 # from any folder.
 if [ -d "$HERE/$TREE" ]; then
     TREE="$HERE/$TREE"

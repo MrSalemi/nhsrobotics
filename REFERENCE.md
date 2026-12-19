@@ -479,12 +479,12 @@ safe only while no student work exists.
 student's file. So a change to the shipped `main.py` does not land unless
 `-c` is passed.
 
-**Four source trees, one library.** `init_bot/` holds `nhs_robot`,
-`phy_robot` and `eng_bot`, all three pointing `lib` at `../../nhs_lib`, plus
-the `factory_alivk` archive. Only `nhs_robot` also links `projects` and
-`tests`, so syncing `phy_robot` to a robot that was set up for robotics
-correctly removes the project scaffolds — and incidentally clears the
-stale `tests/tb` from that one robot.
+**Three source trees, one library.** `init_bot/` holds `nhs_robot` and
+`eng_bot`, both pointing `lib` at `../../nhs_lib`, plus the `factory_alivk`
+archive. `nhs_robot` also links `projects`, `tests`, and `physics`
+(`init_bot/phy_robot/` was removed on 2026-12-19 — see
+[DECISIONS #66](DECISIONS.md)). Physics programs can be imported from
+`physics/` directly or copied into `/workspace`.
 
 **v31 refuses to start on a broken symlink in the source tree** —
 [DECISIONS #52](DECISIONS.md). If it stops with a list of dead links, run
