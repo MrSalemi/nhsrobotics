@@ -207,6 +207,10 @@ see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_li
   and rounded `SAFE`/`FAIL` boundary). Updated `regression_move.py`,
   `regression_initbot.py`, `init_bot/setup_bot.sh`, `init_bot/README.md`,
   and `REFERENCE.md`.
+- **Hardware drop test:** raw `mpremote` logs showed the Alvik's STM32
+  firmware locks the built-in IMU at `±2.0 G` per axis and ~50 Hz (~20 ms
+  packets). Ray ordered a SparkFun BMA400 Qwiic accelerometer (`±16 G`,
+  `800 Hz`, I2C `0x14`). [DECISIONS #67](DECISIONS.md).
 
 **2026-12-18 — `initialize_all.sh` keeps watching, and P11 guide V06.**
 
@@ -505,6 +509,15 @@ to 1.2 after comparing rendered pages, which gave back four sheets a student and
 reads better. See [DECISIONS #46](DECISIONS.md).
 
 ## What's open
+
+**Lab 05.06 BMA400 integration (`physics/marsRoverDrop.py`)** — 2026-12-19.
+The Alvik's built-in IMU clips at `±2.0 G` per axis and ~50 Hz, so
+`marsRoverDrop.py` V10 cannot tell a bare drop from a padded one on the
+built-in sensor. Things 3 task for Mon `2027-01-04` (`Unit 05 Momentum
+Start`): grab a Qwiic cable from school, plug the ordered SparkFun BMA400
+(`0x14`) into the Alvik's second Qwiic port, add BMA400 I2C reads to
+`physics/marsRoverDrop.py`, run test drops, and set the safe limit before
+Red Fri `01/08` (Blue Mon `01/11`). [DECISIONS #67](DECISIONS.md).
 
 **The radio library has not run on a robot yet.** First real test is P11 in
 class after the sync. 2026-12-16: Ray loaded the P11 solution as `p11.py` on

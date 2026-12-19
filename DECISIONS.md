@@ -880,3 +880,19 @@ noted, a decision affects both repos.
     means one robot image to maintain; a program can be imported directly
     (`import physics.marsRoverDrop`) or copied into `/workspace`.
     — 2026-12-19
+
+67. **Lab 05.06 uses a SparkFun BMA400 Qwiic accelerometer (`±16 G`, up to
+    `800 Hz`, I2C `0x14`), not the Alvik's built-in IMU.** *(affects
+    `robotics`: `physics/marsRoverDrop.py`; and `physics`: Lab 05.06.)*
+    Hardware logs on 2026-12-19 showed the STM32 firmware locks the built-in
+    LSM6DSOX at `±2.0 G` per axis (`ax = ±2.0`, `az = -1.97` to `-1.98`) and
+    ~50 Hz (~20 ms packets) with no MicroPython setting to raise either.
+    Bare flat drops stall near `5.4 N` while crooked padded drops clip all
+    three axes up to `6.7 N`, and a 5 cm pad's stop fits inside one 20 ms
+    sample so neither peak force nor `Δt` works on the built-in IMU.
+
+    **Paths not taken.** Raising the limit to `6 N` (bare drops pass, padded
+    drops fail); dropping from `30 cm` (still exceeds `2 G` on a 5 cm pad);
+    averaging clipped readings (dilutes the clipped peak so bare scores
+    softer); dropping eggs; buying the 4× pricier 9DoF ISM330DHCX ($45.74 vs
+    $10.50). — 2026-12-19
