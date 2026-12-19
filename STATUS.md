@@ -127,9 +127,11 @@ the first time it runs, so students set their own; only
 `init_bot/set_bot_number.sh -c` clears one.
 ~~Not yet run on a robot: first check is `./set_bot_number.sh 7`, then `-c`,
 on one robot, then sync the new library to every robot.~~ — 2026-12-15:
-superseded, no numbering pass is needed; Ray syncs each robot with
-`./initialize_robot.sh -d nhs_robot` as students line up, and they pick
-their number on the first run.
+superseded, no numbering pass is needed; ~~Ray syncs each robot with
+`./initialize_robot.sh -d nhs_robot` as students line up~~ — 2026-12-18:
+superseded, Ray runs `./initialize_all.sh -d nhs_robot` and swaps each robot
+out when its Nano LED turns green ([DECISIONS #65](DECISIONS.md)). Students
+pick their number on the first run.
 Students had made little progress on scaffolds V01-V03, so they restart from
 scaffold V05 after the sync (Ray, 2026-12-15).
 
@@ -176,6 +178,24 @@ see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_li
 
 
 ## What's done
+
+**2026-12-18 — `initialize_all.sh` keeps watching, and P11 guide V06.**
+
+- **`initialize_all.sh` V04** syncs every robot plugged in, then keeps
+  watching until Ctrl-C. A finished robot's Nano LED turns green and the
+  script prints `DONE: Bot 7 on <port>` (or the port alone if it has no
+  number). A failed sync turns red, is not retried until unplugged, and the
+  rest go on. Runs from any folder and is safe to source.
+  [DECISIONS #65](DECISIONS.md).
+- **Six new checks** in `tests/regression_initbot.py` (V12), each
+  mutation-tested. Host suite 177 pass, 1 fail (the old P10 obstacle check),
+  9 skip.
+- **P11 guide V06**, deployed: Step 2 now says the radio check at the top of
+  the loop already fills in `their_pick`, so `WAITING` only looks at it.
+- **To run a solution on a robot**, copy it as the student file the guide
+  names and point `main.py` at it: `/workspace/p11.py` and
+  `import workspace.p11`. Lowercase matters; the robot's file system tells
+  `P11` and `p11` apart.
 
 **2026-12-15 — P11 rebuilt, and robots pair over the radio.**
 
@@ -458,7 +478,13 @@ reads better. See [DECISIONS #46](DECISIONS.md).
 ## What's open
 
 **The radio library has not run on a robot yet.** First real test is P11 in
-class after the sync. The host suite's P10 obstacle check fails (drove into
+class after the sync. 2026-12-16: Ray loaded the P11 solution as `p11.py` on
+two robots to try it; the result is not recorded here.
+
+**`initialize_all.sh` V04 has not run on a real robot.** The green and red
+lights drive the Nano LED's pins low, since it is common anode
+(`NanoLED` in `peripherals.py`). If a done robot shows magenta instead of
+green, the polarity is backwards. The host suite's P10 obstacle check fails (drove into
 the obstacle at (76.3, 7.9)); it was failing before the radio work.
 
 **Term 2 project to come back to: the Box Bulldozer** — 2026-10-13

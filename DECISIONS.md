@@ -2,7 +2,7 @@
 
 Numbers are permanent. A reversal is struck with its reason, not deleted.
 
-Current state is in [PROJECT.md](PROJECT.md); durable knowledge is in
+Current state is in [STATUS.md](STATUS.md); durable knowledge is in
 [REFERENCE.md](REFERENCE.md).
 
 Entries 1-6 were written in `nhsrobotics/DECISIONS.md` on 2026-08-05 and are
@@ -852,3 +852,20 @@ noted, a decision affects both repos.
     (needless traffic). A watchdog heartbeat (traffic, and a slow
     partner looks dead). P11 on `broadcast()` (one missed pick freezes
     both robots). — 2026-12-15
+
+65. **`initialize_all.sh` keeps watching, and the robot says when it is
+    done.** *(affects `robotics`: `init_bot/initialize_all.sh`, tests.)*
+    It syncs every robot plugged in, then keeps looking for new ones until
+    Ctrl-C, so Ray can swap robots without restarting it. Each finished
+    robot's Nano LED turns green: the robot itself is the signal, so no
+    bot number is needed to know which one to unplug. A failed sync turns
+    red and is not retried until that robot is unplugged; the rest go on.
+    A port that disappears is forgotten, because the Mac names a port
+    after the USB socket, so the next robot in that socket has the same
+    name. The bot number is printed when the robot has one.
+
+    **Paths not taken.** Telling robots apart by bot number (every robot
+    would have to be numbered first). Reading the list of robots once at
+    the start, as V03 did (a swapped-in robot was never synced). Stopping
+    the whole run on one failed robot, as V03's `set -e` did.
+    — 2026-12-18
