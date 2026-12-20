@@ -1,6 +1,6 @@
 # tests/regression_guides.py -- guide-level regression. V05
 #
-# Every block in P09, P10 and P11 is either a pattern quoted from an
+# Every block in P09, P10, P11 and P12 is either a pattern quoted from an
 # earlier project's guide or given code from the project's own
 # scaffold. P10's follow_line() usage is given as a comment in its
 # scaffold, so a commented-out copy counts as given too. Nothing used to check that the quote still matched
@@ -18,7 +18,7 @@ GUIDES = os.path.join(REPO, "guides")
 PROJECTS = os.path.join(REPO, "projects")
 
 # Guides whose code blocks are all quotes from earlier guides.
-QUOTING_GUIDES = ("p09.md", "p10.md", "p11.md")
+QUOTING_GUIDES = ("p09.md", "p10.md", "p11.md", "p12.md")
 
 _FENCE = re.compile(r"^```.*?$\n(.*?)^```\s*$", re.M | re.S)
 _CAPS_NAME = re.compile(r"`([A-Z][A-Z0-9_]*)`")

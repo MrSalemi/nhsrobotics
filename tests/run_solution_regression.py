@@ -26,6 +26,7 @@ from regression_utils import RegressionRunner
 import regression_solutions as solutions
 import regression_move as move
 import regression_mars_rover as mars_rover
+import regression_p12 as p12
 
 
 TESTS = [
@@ -180,7 +181,7 @@ TESTS = [
      move.test_it_never_asks_for_more_than_the_robot_has),
     ("Move: drive() is not re-issued every pass",
      move.test_drive_is_not_re_issued_every_pass),
-] + mars_rover.TESTS
+] + mars_rover.TESTS + p12.TESTS
 
 
 def main():

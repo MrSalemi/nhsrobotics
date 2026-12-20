@@ -180,12 +180,20 @@ it is not in the calendar.
 | P09 | The Sumo Bot — patrol, turn at the rim, plus two states the student designs | Guide V05, scaffold V05, solution V05 (WORK 1 only). Deployed. Never run on a robot. |
 | P10 | The Line Racer | Finished. |
 | P11 | Rock, Paper, Scissors — two robots pair over the radio and play | Guide V06, scaffold V05, solution V07. Deployed. Radio library not yet run on a robot. |
+| P12 | Follow the Leader — radio broadcast, sender filter, 6 LEDs, FLEX out-and-back dance | Guide V02 (6 pages, 4 illustrations), scaffold V01, solution V01, leader script V01. Deployed. Not yet run on a robot. |
 
 **P08 is no longer the line-sensor project.** Line alignment moved to Term 2 —
 see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_line_alignment.py`.
 
 
 ## What's done
+
+**2026-12-20 — Project 12: Follow the Leader built, illustrated, and deployed.**
+
+- **P12 guide V02** (6 pages, 3 duplex sheets, deployed to Drive `Project Guides/`), **scaffold V01** (`projects/p12_follow_the_leader.py`), **solution V01** (`solutions/sol12_follow_the_leader.py`), and **leader script V01** (`solutions/leader_p12_colors.py`).
+- **Four B&W-legible illustrations** in `guides/images/`: `p12_broadcast.png`, `p12_colors.png`, `p12_nesting.png`, and `p12_flex_moves.png` (added after the 3-role gauntlet review flagged nesting, solid/dashed key, and blank page 8).
+- **Guide illustration rule** recorded in `shared/RAY.md` (V09), [DECISIONS #68](DECISIONS.md), and `review-gauntlet/SKILL.md` (V04): illustrate guides where pictures clarify concepts, and the gauntlet's Student judge checks image existence and effectiveness.
+- **Tests:** 5 checks in `tests/regression_p12.py` wired into `run_solution_regression.py` (mutation-tested leader filter and FLEX return move), and `p12.md` added to `tests/regression_guides.py`. Host suite: **193 pass, 1 fail (pre-existing P10 obstacle check), 9 skip**.
 
 **2026-12-19 — `phy_robot/` removed into `physics/`, and `marsRoverDrop.py` V10.**
 

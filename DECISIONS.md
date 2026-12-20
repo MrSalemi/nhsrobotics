@@ -896,3 +896,12 @@ noted, a decision affects both repos.
     averaging clipped readings (dilutes the clipped peak so bare scores
     softer); dropping eggs; buying the 4× pricier 9DoF ISM330DHCX ($45.74 vs
     $10.50). — 2026-12-19
+
+68. **Illustrate student guides where pictures clarify concepts, and gauge
+    image existence and effectiveness in the gauntlet.** *(affects `robotics`,
+    `shared`, `review-gauntlet`.)* Guides were previously text-heavy because
+    Claude could not draw well; Antigravity should illustrate guides wherever
+    visuals help students understand a concept or step (legible in B&W print,
+    no decorative clutter). The review gauntlet's student judge checks both
+    whether helpful images exist and whether each one effectively clarifies
+    its step. — 2026-12-20

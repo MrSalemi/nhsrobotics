@@ -184,9 +184,9 @@ def main():
 
     print("\n--- Running Guide Tests ---")
     import regression_guides
-    runner.run_test("Guides: P09-P11 quoted patterns match their projects",
+    runner.run_test("Guides: P09-P12 quoted patterns match their projects",
                     regression_guides.test_quoted_patterns_match_their_projects)
-    runner.run_test("Guides: P09-P11 named constants exist",
+    runner.run_test("Guides: P09-P12 named constants exist",
                     regression_guides.test_named_constants_exist)
     runner.run_test("Guides: the guide checks can fail",
                     regression_guides.test_the_checks_can_fail)
