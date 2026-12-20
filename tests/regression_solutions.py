@@ -550,7 +550,8 @@ P10_SCAFFOLD = os.path.join(os.path.dirname(os.path.dirname(solution(P10))),
 # end, and an obstacle on the line halfway.
 P10_TRACK_END_CM = 150.0
 P10_OBSTACLE = (75.0, 0.0)
-P10_OBSTACLE_RADIUS_CM = 4.0
+# Pitsco TETRIX MAX channel (32 mm x 32 mm cross-section): corner radius 2.26 cm.
+P10_OBSTACLE_RADIUS_CM = 2.3
 P10_ROBOT_HALF_WIDTH_CM = 5.0
 
 

@@ -534,8 +534,7 @@ two robots to try it; the result is not recorded here.
 **`initialize_all.sh` V04 has not run on a real robot.** The green and red
 lights drive the Nano LED's pins low, since it is common anode
 (`NanoLED` in `peripherals.py`). If a done robot shows magenta instead of
-green, the polarity is backwards. The host suite's P10 obstacle check fails (drove into
-the obstacle at (76.3, 7.9)); it was failing before the radio work.
+green, the polarity is backwards.
 
 **Term 2 project to come back to: the Box Bulldozer** — 2026-10-13
 
