@@ -28,6 +28,10 @@ ordinary `git submodule update --init` five minutes after a fresh clone, which
 is simply what that command does. I told Ray a confident causal story and had to
 retract it. Say "I'm inferring" when inferring.
 
-**How to apply:** use Write/Edit for file changes and hand Ray the git commands
-to run himself. He runs every commit and push, in every repo, without
-exception. See [[sandbox-delete-permission]] and [[start-at-the-output]].
+**How to apply:** in a Claude Cowork mount (`/sessions/<name>/mnt/...`), use
+Write/Edit for file changes and hand Ray the git commands to run himself.
+~~He runs every commit and push, in every repo, without exception.~~ —
+2026-12-20: narrowed to Claude Cowork mounts only (per `shared/RAY.md`). On
+native Mac sessions (Antigravity), run `git pull`, `git add`, `git commit`, and
+`git push` directly (staging only touched files, no attribution lines, no
+`--force` or `--no-verify`). See [[sandbox-delete-permission]] and [[start-at-the-output]].
