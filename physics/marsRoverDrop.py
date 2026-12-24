@@ -1,4 +1,4 @@
-# V11
+# V12
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -159,18 +159,39 @@ class MarsRover:
 
         max_g_seen = initial_g
         clipped = False
-        samples = 0
+        frames = []
 
         for chunk in chunks:
-            for ax, ay, az in self.bma.parse_fifo_g(chunk):
-                samples += 1
-                g = math.sqrt(ax * ax + ay * ay + az * az)
-                if g > max_g_seen:
-                    max_g_seen = g
-                if abs(ax) >= CLIP_G or abs(ay) >= CLIP_G or abs(az) >= CLIP_G:
-                    clipped = True
+            for axes in self.bma.parse_fifo_g(chunk):
+                frames.append(axes)
 
-        return max_g_seen, clipped, samples
+        peak_idx = 0
+        for i, (ax, ay, az) in enumerate(frames):
+            g = math.sqrt(ax * ax + ay * ay + az * az)
+            if g > max_g_seen:
+                max_g_seen = g
+                peak_idx = i
+            if abs(ax) >= CLIP_G or abs(ay) >= CLIP_G or abs(az) >= CLIP_G:
+                clipped = True
+
+        self._print_waveform(frames, peak_idx)
+        return max_g_seen, clipped, len(frames)
+
+    def _print_waveform(self, frames, peak_idx):
+        """Print ~50 ms around the peak to the console for debugging."""
+        if not frames:
+            return
+        lo = max(0, peak_idx - 10)
+        hi = min(len(frames), peak_idx + 30)
+        print("  t_ms     ax     ay     az    mag")
+        for i in range(lo, hi):
+            x, y, z = frames[i]
+            m = math.sqrt(x * x + y * y + z * z)
+            mark = " <-PEAK" if i == peak_idx else ""
+            print(
+                "  %4.1f  %5.2f  %5.2f  %5.2f  %5.2f%s"
+                % (i * 1.25, x, y, z, m, mark)
+            )
 
     def show_mission_status(self, peak_g, clipped=False, samples=0):
         """State 3 & 4: Display Mission Status and wait for reset."""
