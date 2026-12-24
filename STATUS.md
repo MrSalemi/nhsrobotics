@@ -188,6 +188,14 @@ see [DECISIONS #26](DECISIONS.md). Its solution is parked at `solutions/sol1x_li
 
 ## What's done
 
+**2026-12-24 — BMA400 hardware FIFO driver and `marsRoverDrop.py` V12 live-tested.**
+
+- **`nhs_lib/nhs_robotics/bma400.py` V04** (zero-dependency; no SparkFun Python/MicroPython BMA400 package exists): shares `OLED.i2c` at 400 kHz (`peripherals.py`), exported from `nhs_robotics/__init__.py` (V06). Uses the chip's 1 KB hardware FIFO (`0xE0` continuous 12-bit XYZ ring buffer, `0xB0` flush) with FIFO-specific `LSB[3:0], MSB[11:4]` decoding and stride-7 `0x9E` header alignment for wrapped buffers.
+- **`dev/bma400_drop_test.py` V05** and **`physics/marsRoverDrop.py` V12**: switched Lab 05.06 to BMA400 FIFO only (no built-in IMU fallback; shows `NO BMA400` + red LED if unplugged), `SAFE_FORCE_NEWTONS = 30.0 N` (`15.0 G`), `TOUCHDOWN_TRIGGER = 3.5 G`, and a ~50 ms console waveform printout. OLED matches the Lab 05.06 sheet (`Peak: __ N`, `Limit: 30.0 N`, `STATUS: SAFE` / `FAIL` + skull). All three files wrapped to PEP 8 (≤ 79 chars).
+- **Hardware drop results (0.20 kg, padded blue tray):** `Rest: 0.99 G` (live and FIFO); bare/clipped `50.7 N (25.4 G)`; quick folded paper pad `10 cm -> 21.2 N` (rising to `32.7 N` as crushed), `15 cm -> 22.3–29.0 N`, `20 cm -> 33.1–34.2 N`; bubble-wrap airbag in ziplock `25.8–27.9 N` (`SAFE`, smooth bell curve).
+- **Tests:** 8 BMA400 checks in `tests/regression_bma400.py` wired into `run_host_regression.py`; 11 MarsRover checks in `tests/regression_mars_rover.py` V02 (including missing-BMA400 error exit). Host suite: **201 pass, 0 fail, 9 skip** (solution suite: **88 pass, 0 fail, 9 skip**).
+- **`shared/RAY.md` V13:** added PEP 8 rule for all Python code.
+
 **2026-12-20 — Project 12: Follow the Leader built, illustrated, and deployed.**
 
 - **P12 guide V02** (6 pages, 3 duplex sheets, deployed to Drive `Project Guides/`), **scaffold V01** (`projects/p12_follow_the_leader.py`), **solution V01** (`solutions/sol12_follow_the_leader.py`), and **leader script V01** (`solutions/leader_p12_colors.py`).
@@ -519,13 +527,7 @@ reads better. See [DECISIONS #46](DECISIONS.md).
 ## What's open
 
 **Lab 05.06 BMA400 integration (`physics/marsRoverDrop.py`)** — 2026-12-19.
-The Alvik's built-in IMU clips at `±2.0 G` per axis and ~50 Hz, so
-`marsRoverDrop.py` V10 cannot tell a bare drop from a padded one on the
-built-in sensor. Things 3 task for Mon `2027-01-04` (`Unit 05 Momentum
-Start`): grab a Qwiic cable from school, plug the ordered SparkFun BMA400
-(`0x14`) into the Alvik's second Qwiic port, add BMA400 I2C reads to
-`physics/marsRoverDrop.py`, run test drops, and set the safe limit before
-Red Fri `01/08` (Blue Mon `01/11`). [DECISIONS #67](DECISIONS.md).
+~~grab a Qwiic cable from school, plug the ordered SparkFun BMA400 (`0x14`) into the Alvik's second Qwiic port, add BMA400 I2C reads to `physics/marsRoverDrop.py`, run test drops, and set the safe limit before Red Fri `01/08` (Blue Mon `01/11`).~~ — 2026-12-24: superseded, BMA400 FIFO driver and `marsRoverDrop.py` V12 (`30.0 N` / `15.0 G` limit) are written, live-tested, and pushed ([DECISIONS #69](DECISIONS.md)). Remaining before Red Fri `01/08` (Blue Mon `01/11`): buy dry reusable cushion materials (bubble wrap, dry polyurethane foam/car-wash sponges, cotton balls, straws), verify `0.20 m` / `30.0 N` on the actual 13 mm EVA foam mat at school, and decide whether to keep `_print_waveform()` console output in `marsRoverDrop.py` V12. [DECISIONS #67](DECISIONS.md).
 
 **The radio library has not run on a robot yet.** First real test is P11 in
 class after the sync. 2026-12-16: Ray loaded the P11 solution as `p11.py` on

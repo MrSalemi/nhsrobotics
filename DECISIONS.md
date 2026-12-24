@@ -905,3 +905,28 @@ noted, a decision affects both repos.
     no decorative clutter). The review gauntlet's student judge checks both
     whether helpful images exist and whether each one effectively clarifies
     its step. — 2026-12-20
+
+69. **Lab 05.06 uses a custom zero-dependency BMA400 hardware-FIFO driver
+    with no fallback to the built-in IMU, and a `30.0 N` (`15.0 G`) safe
+    limit.** *(affects `robotics`: `nhs_lib/nhs_robotics/bma400.py`,
+    `physics/marsRoverDrop.py`, `dev/bma400_drop_test.py`.)* SparkFun ships
+    only a C++/Arduino library for the BMA400, not a Python/MicroPython
+    package. Polling in MicroPython pauses 20–36 ms on the Alvik's
+    background thread and misses sharp impact peaks, so `bma400.py` V04
+    reads the chip's 1 KB hardware FIFO (`LSB[3:0], MSB[11:4]` packing,
+    stride-7 `0x9E` alignment after ring-buffer wrap). If the BMA400 is
+    unplugged, `marsRoverDrop.py` V12 shows `NO BMA400` and exits rather
+    than reading the clipped built-in IMU. Setting `SAFE_FORCE_NEWTONS` to
+    `30.0 N` (`15.0 G`) places the failure line just below the `±16 G` clip
+    ceiling so any clipped drop is automatically `FAIL`.
+
+    **Paths not taken.** Adding a third-party submodule (`micropython-bma400`
+    or Soldered's library); falling back to the built-in LSM6DSOX IMU;
+    polling single samples with `sleep_ms(1)` or `ticks_us()` (still hit
+    20–36 ms stalls). — 2026-12-24
+
+70. **All Python code follows PEP 8 conventions.** *(affects `shared/RAY.md`
+    and all vaults.)* Added to `shared/RAY.md` V13 (79-character lines,
+    4-space indent, two blank lines between top-level defs/classes,
+    `snake_case` functions/variables, `CamelCase` classes, `UPPER_CASE`
+    constants). — 2026-12-24
