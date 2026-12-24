@@ -38,11 +38,13 @@ class OLED:
         i2c_address = 0x3c
         oled_width = 128
         oled_height = 32
+        self.i2c = None
         self.display = None
 
         try:
             if i2c_driver is None:
-                i2c_driver = I2C(1, scl=Pin(scl_pin), sda=Pin(sda_pin))
+                i2c_driver = I2C(1, scl=Pin(scl_pin), sda=Pin(sda_pin), freq=400000)
+            self.i2c = i2c_driver
             self.display = ssd1306.SSD1306_I2C(
                 oled_width, oled_height, i2c_driver, i2c_address
             )

@@ -177,6 +177,11 @@ def main():
         "All: sourcing does not kill the shell",
         regression_initbot.test_all_sourcing_does_not_kill_the_shell)
 
+    print("\n--- Running BMA400 Tests ---")
+    import regression_bma400
+    for name, func in regression_bma400.TESTS:
+        runner.run_test(name, func)
+
     print("\n--- Running Alvik Doctor Tests ---")
     import regression_doctor
     for name, func in regression_doctor.TESTS:

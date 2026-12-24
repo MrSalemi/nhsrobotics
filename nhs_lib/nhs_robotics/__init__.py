@@ -1,4 +1,6 @@
-# nhs_robotics V05
+# nhs_robotics V06
+# Changes from V05:
+#   1. Exports BMA400 (Qwiic triple-axis accelerometer driver).
 # Changes from V04:
 #   1. Exports RobotMemory (numbers kept through a restart) and
 #      DuplicateBot. The roster is gone: robots learn each other over
@@ -18,6 +20,7 @@ from .ui import RobotUI
 from .line_follower import LineFollower
 from .radio import RobotRadio, DuplicateBot
 from .memory import RobotMemory
+from .bma400 import BMA400
 from controller import Controller
 
-print("Loading nhs_robotics.py V05")
+print("Loading nhs_robotics.py V06")

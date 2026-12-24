@@ -1,7 +1,8 @@
-# V10
-# This code written with the help of Gemini Pro
+# V11
+# Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
+# accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
-from nhs_robotics import OLED
+from nhs_robotics import OLED, BMA400
 from time import sleep_ms, ticks_ms, ticks_diff
 import math
 
@@ -16,39 +17,61 @@ GRAVITY_EARTH = 10.0
 GRAVITY_MARS = 3.71
 
 # Structural Limit in Gs (Earth Gs)
-STRUCTURAL_INTEGRITY_LIMIT = 2.7
+# 15.0 G sits just below the +/-16 G clip ceiling so clipped drops are FAIL.
+STRUCTURAL_INTEGRITY_LIMIT = 15.0
 
 # Calculate the Safety Limit in Newtons (The Target)
-# F = m * a -> 0.20 * (2.7 * 10.0) = 5.4 N
+# F = m * a -> 0.20 * (15.0 * 10.0) = 30.0 N
 SAFE_FORCE_NEWTONS = ROBOT_MASS * (STRUCTURAL_INTEGRITY_LIMIT * GRAVITY_EARTH)
 
-# Threshold to detect that the drop has started/touchdown occurred (in Gs)
-TOUCHDOWN_TRIGGER = 2.0
+# Threshold to detect touchdown (in Gs); high enough to ignore hand release
+TOUCHDOWN_TRIGGER = 3.5
+
+# Hardware FIFO capture timing (unbroken 800 Hz samples inside the BMA400)
+POST_TRIGGER_WAIT_MS = 60
+DRAIN_PASSES = 6
+DRAIN_INTERVAL_MS = 40
+CLIP_G = 15.8
+
 
 class MarsRover:
     def __init__(self):
         self.alvik = ArduinoAlvik()
         self.alvik.begin()
-        
-        # Initialize OLED (OLED.__init__ swallows I2C errors and leaves display=None)
+
+        # OLED.__init__ swallows I2C errors and leaves display=None
         try:
             self.oled = OLED()
             self.oled_active = self.oled.display is not None
+            i2c_bus = self.oled.i2c
         except Exception as e:
             print(f"OLED Error: {e}")
             self.oled = None
             self.oled_active = False
+            i2c_bus = None
 
-        # Wait a moment for sensors to stabilize
+        # External Qwiic BMA400 (required; no fallback to built-in IMU)
+        try:
+            self.bma = BMA400(i2c_driver=i2c_bus)
+            self.bma.enable_fifo()
+            self.bma_active = True
+        except Exception as e:
+            print(f"BMA400 Error: {e}")
+            self.bma = None
+            self.bma_active = False
+            self.update_display("NO BMA400", "Check Qwiic cable")
+            self.set_color(1, 0, 0)
+            return
+
         sleep_ms(1000)
-        print("Mars Rover Landing System Ready.")
+        print("Mars Rover Landing System Ready (BMA400 FIFO, +/-16g, 800 Hz).")
         self.update_display("SYSTEM READY", "Awaiting Launch")
 
     def update_display(self, line1, line2, line3=""):
         """Helper to write 3 lines of text to the OLED."""
         if not self.oled_active:
             return
-            
+
         self.oled.display.fill(0)
         self.oled.display.text(line1, 0, 0)
         self.oled.display.text(line2, 0, 10)
@@ -60,40 +83,32 @@ class MarsRover:
         if not self.oled_active:
             return
 
-        # Position for the skull (Right side)
         start_x = 110
         start_y = 5
 
-        # Draw the main skull shape (White block)
-        self.oled.display.fill_rect(start_x + 2, start_y, 10, 8, 1)     # Cranium
-        self.oled.display.fill_rect(start_x, start_y + 3, 14, 5, 1)     # Wide part
-        self.oled.display.fill_rect(start_x + 3, start_y + 8, 8, 5, 1)  # Jaw
+        d = self.oled.display
+        d.fill_rect(start_x + 2, start_y, 10, 8, 1)     # Cranium
+        d.fill_rect(start_x, start_y + 3, 14, 5, 1)     # Wide part
+        d.fill_rect(start_x + 3, start_y + 8, 8, 5, 1)  # Jaw
 
-        # Carve out the eyes (Black / Clear pixels)
-        self.oled.display.fill_rect(start_x + 2, start_y + 3, 3, 3, 0)
-        self.oled.display.fill_rect(start_x + 9, start_y + 3, 3, 3, 0)
+        # Eyes
+        d.fill_rect(start_x + 2, start_y + 3, 3, 3, 0)
+        d.fill_rect(start_x + 9, start_y + 3, 3, 3, 0)
 
-        # Carve out the nose (Black inverted V)
-        self.oled.display.line(start_x + 7, start_y + 7, start_x + 6, start_y + 9, 0)
-        self.oled.display.line(start_x + 7, start_y + 7, start_x + 8, start_y + 9, 0)
+        # Nose
+        d.line(start_x + 7, start_y + 7, start_x + 6, start_y + 9, 0)
+        d.line(start_x + 7, start_y + 7, start_x + 8, start_y + 9, 0)
 
-        # Carve out the teeth (Black vertical lines)
-        self.oled.display.line(start_x + 5, start_y + 10, start_x + 5, start_y + 12, 0)
-        self.oled.display.line(start_x + 7, start_y + 10, start_x + 7, start_y + 12, 0)
-        self.oled.display.line(start_x + 9, start_y + 10, start_x + 9, start_y + 12, 0)
+        # Teeth
+        d.line(start_x + 5, start_y + 10, start_x + 5, start_y + 12, 0)
+        d.line(start_x + 7, start_y + 10, start_x + 7, start_y + 12, 0)
+        d.line(start_x + 9, start_y + 10, start_x + 9, start_y + 12, 0)
 
-        self.oled.display.show()
+        d.show()
 
     def get_g_force(self):
-        """Reads accelerometer and calculates total G-force magnitude."""
-        # get_accelerations returns (x, y, z) in Gs (or None before first packet)
-        ax, ay, az = self.alvik.get_accelerations()
-        if ax is None or ay is None or az is None:
-            return 0.0
-
-        # Calculate magnitude using Pythagorean theorem
-        magnitude = math.sqrt(ax**2 + ay**2 + az**2)
-        return magnitude
+        """Reads BMA400 and calculates total G-force magnitude."""
+        return self.bma.read_magnitude_g()
 
     def set_color(self, r, g, b):
         """Helper to set both LEDs using 0 or 1."""
@@ -104,89 +119,88 @@ class MarsRover:
         """State 1: Blinking Blue, waiting for touchdown."""
         print("Awaiting descent...")
         self.update_display("STATUS: ARMED", "Drop when ready")
-        
+        self.bma.flush_fifo()
+
         last_blink = 0
         led_on = False
-        
+
         while True:
             if self.alvik.get_touch_cancel():
                 return None
 
-            # 1. Non-blocking Blink Logic (Radar Ping effect)
             now = ticks_ms()
-            if ticks_diff(now, last_blink) > 500: # Blink every 500ms
+            if ticks_diff(now, last_blink) > 500:
                 if led_on:
-                    self.set_color(0, 0, 0) # Off
+                    self.set_color(0, 0, 0)
                 else:
-                    self.set_color(0, 0, 1) # Blue (System Active)
+                    self.set_color(0, 0, 1)  # Blue (Armed)
                 led_on = not led_on
                 last_blink = now
 
-            # 2. Monitor G-Force for Impact
             current_g = self.get_g_force()
-            
-            # If we detect a spike greater than our trigger, touchdown has started
             if current_g > TOUCHDOWN_TRIGGER:
                 return self.measure_impact(current_g)
-            
-            # Yield briefly so the background UART thread stays fed
-            sleep_ms(1)
+
+            sleep_ms(2)
 
     def measure_impact(self, initial_g):
-        """State 2: Touchdown Detected. Measuring peak force."""
-        print("Touchdown detected! Analyzing structural integrity...")
-        self.set_color(1, 0, 1) # Purple during calculation
-        # No OLED write here: full-screen I2C transfer blocks during the impact peak.
-        
-        max_g_seen = initial_g
-        start_time = ticks_ms()
-        
-        # Monitor for 500ms to capture the full crash peak
-        # sleep_ms(1) lets ArduinoAlvik._update run and advance simulated time
-        while ticks_diff(ticks_ms(), start_time) < 500:
-            current_g = self.get_g_force()
-            if current_g > max_g_seen:
-                max_g_seen = current_g
-            sleep_ms(1)
-            
-        return max_g_seen
+        """State 2: Touchdown detected. Drain BMA400 FIFO for peak force."""
+        print("Touchdown detected! Reading BMA400 FIFO...")
+        self.set_color(1, 0, 1)  # Purple during capture
+        # No OLED write here: full-screen I2C blocks during impact.
 
-    def show_mission_status(self, peak_g):
+        sleep_ms(POST_TRIGGER_WAIT_MS)
+        chunks = [self.bma.read_fifo_bytes()]
+        for _ in range(DRAIN_PASSES):
+            sleep_ms(DRAIN_INTERVAL_MS)
+            raw = self.bma.read_fifo_bytes()
+            if raw:
+                chunks.append(raw)
+
+        max_g_seen = initial_g
+        clipped = False
+        samples = 0
+
+        for chunk in chunks:
+            for ax, ay, az in self.bma.parse_fifo_g(chunk):
+                samples += 1
+                g = math.sqrt(ax * ax + ay * ay + az * az)
+                if g > max_g_seen:
+                    max_g_seen = g
+                if abs(ax) >= CLIP_G or abs(ay) >= CLIP_G or abs(az) >= CLIP_G:
+                    clipped = True
+
+        return max_g_seen, clipped, samples
+
+    def show_mission_status(self, peak_g, clipped=False, samples=0):
         """State 3 & 4: Display Mission Status and wait for reset."""
-        
-        # --- PHYSICS CALCULATIONS ---
-        # 1. Force in Newtons (Real Impact Force)
-        # F = m * a
-        # a = peak_g * 10.0 (convert Gs to m/s^2)
         acceleration_ms2 = peak_g * GRAVITY_EARTH
         force_newtons = ROBOT_MASS * acceleration_ms2
-        
-        # 2. Mars Equivalent Gs
-        # How many times the robot's Mars-weight is this force?
+
         weight_on_mars = ROBOT_MASS * GRAVITY_MARS
         mars_gs = force_newtons / weight_on_mars
 
-        # Print detailed telemetry to Console
-        print(f"Impact: {peak_g:.2f} G (Earth)")
+        flag = " [CLIPPED]" if clipped else ""
+        print(f"Impact: {peak_g:.2f} G (Earth), n={samples}{flag}")
         print(f"Force:  {force_newtons:.2f} N")
         print(f"Mars Eq:{mars_gs:.2f} G")
-        
-        # Compare rounded 1-decimal values so the screen never contradicts SAFE/FAIL
-        survived = round(force_newtons, 1) < round(SAFE_FORCE_NEWTONS, 1)
-        
+
+        # Compare rounded 1-decimal values so OLED matches SAFE/FAIL.
+        # Any clipped sample is also guaranteed FAIL.
+        survived = (not clipped) and (
+            round(force_newtons, 1) < round(SAFE_FORCE_NEWTONS, 1)
+        )
         status_text = "STATUS: SAFE" if survived else "STATUS: FAIL"
-        
-        # Update OLED - Prioritize the Target Comparison
-        # Line 1: Peak: 7.2 N   (fits left of skull at x=110)
-        # Line 2: Limit: 5.4 N
+
+        # Line 1: Peak: 22.3 N   (fits left of skull at x=110)
+        # Line 2: Limit: 30.0 N
         # Line 3: STATUS: SAFE (or FAIL)
         self.update_display(
             f"Peak: {force_newtons:.1f} N",
             f"Limit: {SAFE_FORCE_NEWTONS:.1f} N",
-            status_text
+            status_text,
         )
 
-        # If mission failed, stamp the skull on the screen
         if not survived:
             self.draw_skull()
 
@@ -198,9 +212,9 @@ class MarsRover:
         last_blink = ticks_ms()
         led_on = True
         if survived:
-            self.set_color(0, 1, 0) # Green
+            self.set_color(0, 1, 0)  # Green
         else:
-            self.set_color(1, 0, 0) # Red
+            self.set_color(1, 0, 0)  # Red
 
         while True:
             now = ticks_ms()
@@ -209,19 +223,17 @@ class MarsRover:
                 if not led_on:
                     self.set_color(0, 0, 0)
                 elif survived:
-                    self.set_color(0, 1, 0) # Green
+                    self.set_color(0, 1, 0)
                 else:
-                    self.set_color(1, 0, 0) # Red
+                    self.set_color(1, 0, 0)
                 last_blink = now
 
             if self.alvik.get_touch_cancel():
                 return False
 
-            # Check for Reset Button (Button OK/A) to reboot system
             if self.alvik.get_touch_ok():
                 print("Rebooting Landing Systems...")
                 self.update_display("REBOOTING...", "Please wait")
-                # Debounce: wait for button release
                 while self.alvik.get_touch_ok():
                     sleep_ms(20)
                 return True
@@ -229,12 +241,18 @@ class MarsRover:
             sleep_ms(20)
 
     def run(self):
+        if not self.bma_active:
+            sleep_ms(2000)
+            return
+
         while True:
-            peak_force = self.wait_for_descent()
-            if peak_force is None:
+            result = self.wait_for_descent()
+            if result is None:
                 break
-            if not self.show_mission_status(peak_force):
+            peak_g, clipped, samples = result
+            if not self.show_mission_status(peak_g, clipped, samples):
                 break
+
 
 # Main Execution
 rover = None
@@ -248,7 +266,6 @@ except Exception as e:
     if rover:
         rover.update_display("SYSTEM ERROR", "Check Console")
 finally:
-    # Ensure LEDs are off and motors stopped if program exits
     if rover is not None:
         rover.alvik.left_led.set_color(0, 0, 0)
         rover.alvik.right_led.set_color(0, 0, 0)

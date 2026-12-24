@@ -107,6 +107,7 @@ DEFAULT_DEFECTS = {
     "sensor_dead_ms": 0,        # sensors return None this long after boot
     "yaw_offset_deg": 0.0,      # where the IMU happens to start
     "oled_present": True,       # a loose OLED silently shows nothing
+    "bma400_present": True,     # external Qwiic BMA400 accelerometer
     "max_speed_cms": 11.5,      # 70 RPM on a 34 mm wheel, after drive_scale
     # The ToF sees the floor. Ray, 2026-10-20: with nothing in front of
     # it the robot reads an object about 19 cm away. None means no floor

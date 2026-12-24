@@ -156,6 +156,7 @@ class OLED:
     """Stand-in for peripherals.OLED; sets display=None when OLED is absent."""
 
     def __init__(self, i2c_driver=None):
+        self.i2c = i2c_driver
         if wiring.active().plant.defects["oled_present"]:
             self.display = _FakeDisplay()
         else:
@@ -173,6 +174,54 @@ class OLED:
             self.display.text(str(line2), 0, 10)
             self.display.text(str(line3), 0, 20)
             self.display.show()
+
+
+class BMA400:
+    """Stand-in for nhs_robotics.BMA400 backed by plant.get_accelerations()."""
+
+    def __init__(self, i2c_driver=None, address=None, range_g=16, odr_hz=800,
+                 osr=3, scl_pin=12, sda_pin=11):
+        if not wiring.active().plant.defects.get("bma400_present", True):
+            raise OSError("BMA400 not found on I2C bus")
+        self.address = address if address is not None else 0x14
+        self.range_g = range_g
+        self.odr_hz = odr_hz
+        self.osr = osr
+        self._fifo = []
+
+    def _sample(self):
+        ax, ay, az = wiring.active().plant.get_accelerations()
+        if ax is None or ay is None or az is None:
+            return (0.0, 0.0, 0.0)
+        return (ax, ay, az)
+
+    def read_g(self):
+        return self._sample()
+
+    def read_magnitude_g(self):
+        import math
+        ax, ay, az = self._sample()
+        return math.sqrt(ax * ax + ay * ay + az * az)
+
+    def flush_fifo(self):
+        self._fifo = []
+
+    def enable_fifo(self):
+        self._fifo = []
+
+    def fifo_length(self):
+        return 7
+
+    def read_fifo_bytes(self, max_bytes=None):
+        plant = wiring.active().plant
+        if hasattr(plant, "fifo_frames_since"):
+            frames = plant.fifo_frames_since()
+        else:
+            frames = [self._sample()]
+        return frames
+
+    def parse_fifo_g(self, raw):
+        return list(raw) if raw else []
 
 
 class Button:
