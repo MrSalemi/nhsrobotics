@@ -101,7 +101,11 @@ def test_bma400_decodes_12bit_signed_and_scales_16g():
     dev = bma400.BMA400(i2c_driver=bus)
 
     ax, ay, az = dev.read_g()
-    if abs(ax - 1.0) > 1e-6 or abs(ay - (-1.0)) > 1e-6 or abs(az - (2047 / 128.0)) > 1e-6:
+    if (
+        abs(ax - 1.0) > 1e-6
+        or abs(ay - (-1.0)) > 1e-6
+        or abs(az - (2047 / 128.0)) > 1e-6
+    ):
         return 0, f"unexpected (+1, -1, max) decode: {(ax, ay, az)}"
 
     bus.devices[0x14][0x04] = _encode_xyz(-2048, 0, 0)
@@ -118,7 +122,9 @@ def test_bma400_decodes_12bit_signed_and_scales_16g():
 
 def test_bma400_rejects_bad_config():
     bus = FakeI2C({0x14: {0x00: 0x90}})
-    for kwargs in ({"range_g": 3}, {"odr_hz": 1600}, {"osr": 4}, {"osr": True}):
+    for kwargs in (
+        {"range_g": 3}, {"odr_hz": 1600}, {"osr": 4}, {"osr": True}
+    ):
         try:
             bma400.BMA400(i2c_driver=bus, **kwargs)
             return 0, f"expected ValueError for {kwargs}"
@@ -133,7 +139,11 @@ def _encode_fifo_12bit(raw):
 
 
 def _encode_fifo_xyz(rx, ry, rz):
-    return _encode_fifo_12bit(rx) + _encode_fifo_12bit(ry) + _encode_fifo_12bit(rz)
+    return (
+        _encode_fifo_12bit(rx)
+        + _encode_fifo_12bit(ry)
+        + _encode_fifo_12bit(rz)
+    )
 
 
 def test_bma400_fifo_enable_and_parse():
@@ -167,12 +177,37 @@ def test_bma400_fifo_enable_and_parse():
     return 1, ""
 
 
+def test_bma400_fifo_wrapped_misaligned_stream():
+    # Leading garbage mimics a wrapped 1 KB FIFO starting mid-frame,
+    # including a decoy 0x9E data byte.
+    stream = (
+        bytes((0x9E, 0x11, 0x22))
+        + bytes((0x9E,)) + _encode_fifo_xyz(128, 0, 256)
+        + bytes((0x9E,)) + _encode_fifo_xyz(0, 128, 512)
+        + bytes((0x9E,)) + _encode_fifo_xyz(-128, 0, 128)
+    )
+    bus = FakeI2C({0x14: {0x00: 0x90}})
+    dev = bma400.BMA400(i2c_driver=bus)
+    frames = dev.parse_fifo_g(stream)
+    expected = [
+        (1.0, 0.0, 2.0),
+        (0.0, 1.0, 4.0),
+        (-1.0, 0.0, 1.0),
+    ]
+    if frames != expected:
+        return 0, f"expected aligned frames {expected}, got {frames}"
+    return 1, ""
+
+
 def test_drop_test_compiles_without_builtin_imu():
     source = open(DROP_TEST).read()
     tree = ast.parse(source, DROP_TEST)
     compile(tree, DROP_TEST, "exec")
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr == "get_accelerations":
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "get_accelerations"
+        ):
             return 0, "bma400_drop_test.py must not call get_accelerations"
     return 1, ""
 
@@ -190,6 +225,8 @@ TESTS = [
      test_bma400_rejects_bad_config),
     ("BMA400: FIFO enable, read, and parse 12-bit frames",
      test_bma400_fifo_enable_and_parse),
+    ("BMA400: FIFO aligns wrapped mid-frame stream",
+     test_bma400_fifo_wrapped_misaligned_stream),
     ("BMA400: drop test compiles and avoids built-in IMU",
      test_drop_test_compiles_without_builtin_imu),
 ]

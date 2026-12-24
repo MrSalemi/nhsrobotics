@@ -1,4 +1,4 @@
-# bma400.py -- V03
+# bma400.py -- V04
 # Zero-dependency MicroPython driver for the Bosch BMA400 accelerometer (I2C).
 import math
 
@@ -185,8 +185,26 @@ class BMA400:
         """Parse BMA400 FIFO bytes into a list of (ax, ay, az) tuples in Gs."""
         scale = self._lsb_per_g
         out = []
-        i = 0
         total = len(raw)
+        if total < 7:
+            return out
+
+        # When the 1 KB ring buffer wraps, raw[0] can land mid-frame.
+        # Pick the offset 0..6 with the most 0x9E headers at stride 7.
+        best_off = 0
+        best_hits = -1
+        for off in range(7):
+            hits = 0
+            j = off
+            while j < total:
+                if raw[j] == FIFO_HDR_XYZ_12BIT:
+                    hits += 1
+                j += 7
+            if hits > best_hits:
+                best_hits = hits
+                best_off = off
+
+        i = best_off
         while i < total:
             hdr = raw[i]
             if hdr == FIFO_HDR_EMPTY:
