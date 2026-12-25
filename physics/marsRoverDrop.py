@@ -242,8 +242,8 @@ class MarsRover:
         flag = " [CLIPPED]" if clipped else ""
         if fall_ms > 0:
             print(
-                f"Fall:   {fall_ms:.1f} ms -> h = {drop_m:.3f} m"
-                f" ({drop_cm:.1f} cm)"
+                "Fall:   %.1f ms -> h = %.3f m (%.1f cm)"
+                % (fall_ms, drop_m, drop_cm)
             )
         else:
             print("Fall:   no free fall detected")
