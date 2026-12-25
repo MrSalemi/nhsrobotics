@@ -318,6 +318,46 @@ def test_works_without_oled():
     return 1, ""
 
 
+def test_free_fall_height_estimated():
+    # 80 samples at 800 Hz = 100 ms free fall -> h = 0.5 * 10 * 0.1^2 = 5.0 cm.
+    class FreeFallPlant(Plant):
+        def __init__(self):
+            super().__init__()
+            self._sent = False
+
+        def get_accelerations(self):
+            if self.elapsed_ms >= 1200:
+                return (0.0, 0.0, 12.0)
+            return (0.0, 0.0, 1.0)
+
+        def fifo_frames_since(self):
+            if self._sent:
+                return [(0.0, 0.0, 1.0)]
+            self._sent = True
+            return (
+                [(0.0, 0.0, 1.0)] * 10
+                + [(0.0, 0.0, 0.0)] * 80
+                + [(0.0, 0.0, 6.0), (0.0, 0.0, 12.0), (0.0, 0.0, 6.0)]
+                + [(0.0, 0.0, 1.0)] * 10
+            )
+
+    env = Environment(
+        plant=FreeFallPlant(),
+        stimulus=TouchScript({"cancel": [(2200, 2300)]}),
+        watchdog_ms=10000,
+        tick_ms=1,
+    )
+    res = env.run(DUT)
+    if not res.ok or not res.finished:
+        return 0, f"expected clean exit, got {res}"
+
+    expected = ("Peak: 24.0 N", "5.0cm <30N", "STATUS: SAFE")
+    lines = env.monitor.display_lines()
+    if expected not in lines:
+        return 0, f"expected free-fall OLED {expected}, got {lines}"
+    return 1, ""
+
+
 def test_missing_bma400_shows_error_and_exits():
     defects = dict(DEFAULT_DEFECTS)
     defects["bma400_present"] = False
@@ -356,6 +396,8 @@ TESTS = [
      test_ok_resets_for_second_drop),
     ("MarsRover: works without OLED",
      test_works_without_oled),
+    ("MarsRover: estimates drop height from free-fall frames",
+     test_free_fall_height_estimated),
     ("MarsRover: missing BMA400 shows error and exits",
      test_missing_bma400_shows_error_and_exits),
 ]

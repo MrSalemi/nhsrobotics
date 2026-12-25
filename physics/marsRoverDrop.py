@@ -1,4 +1,4 @@
-# V12
+# V13
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -32,6 +32,8 @@ POST_TRIGGER_WAIT_MS = 60
 DRAIN_PASSES = 6
 DRAIN_INTERVAL_MS = 40
 CLIP_G = 15.8
+FREE_FALL_G = 0.35
+SAMPLE_S = 1.0 / 800.0
 
 
 class MarsRover:
@@ -165,17 +167,50 @@ class MarsRover:
             for axes in self.bma.parse_fifo_g(chunk):
                 frames.append(axes)
 
+        fifo_max_g = -1.0
         peak_idx = 0
         for i, (ax, ay, az) in enumerate(frames):
             g = math.sqrt(ax * ax + ay * ay + az * az)
+            if g > fifo_max_g:
+                fifo_max_g = g
+                peak_idx = i
             if g > max_g_seen:
                 max_g_seen = g
-                peak_idx = i
             if abs(ax) >= CLIP_G or abs(ay) >= CLIP_G or abs(az) >= CLIP_G:
                 clipped = True
 
+        drop_m, fall_ms = self._estimate_drop_height(frames, peak_idx)
         self._print_waveform(frames, peak_idx)
-        return max_g_seen, clipped, len(frames)
+        return max_g_seen, clipped, len(frames), drop_m, fall_ms
+
+    def _estimate_drop_height(self, frames, peak_idx):
+        """Estimate drop height from consecutive ~0 G frames before impact."""
+        if not frames:
+            return 0.0, 0.0
+
+        # Step back past the impact ramp into the free-fall region.
+        end_idx = None
+        for i in range(peak_idx, -1, -1):
+            x, y, z = frames[i]
+            if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
+                end_idx = i
+                break
+        if end_idx is None:
+            return 0.0, 0.0
+
+        # Count consecutive free-fall frames leading into touchdown.
+        start_idx = end_idx
+        while start_idx > 0:
+            x, y, z = frames[start_idx - 1]
+            if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
+                start_idx -= 1
+            else:
+                break
+
+        count = end_idx - start_idx + 1
+        fall_s = count * SAMPLE_S
+        drop_m = 0.5 * GRAVITY_EARTH * fall_s * fall_s
+        return drop_m, fall_s * 1000.0
 
     def _print_waveform(self, frames, peak_idx):
         """Print ~50 ms around the peak to the console for debugging."""
@@ -193,7 +228,9 @@ class MarsRover:
                 % (i * 1.25, x, y, z, m, mark)
             )
 
-    def show_mission_status(self, peak_g, clipped=False, samples=0):
+    def show_mission_status(
+        self, peak_g, clipped=False, samples=0, drop_m=0.0, fall_ms=0.0
+    ):
         """State 3 & 4: Display Mission Status and wait for reset."""
         acceleration_ms2 = peak_g * GRAVITY_EARTH
         force_newtons = ROBOT_MASS * acceleration_ms2
@@ -201,7 +238,15 @@ class MarsRover:
         weight_on_mars = ROBOT_MASS * GRAVITY_MARS
         mars_gs = force_newtons / weight_on_mars
 
+        drop_cm = drop_m * 100.0
         flag = " [CLIPPED]" if clipped else ""
+        if fall_ms > 0:
+            print(
+                f"Fall:   {fall_ms:.1f} ms -> h = {drop_m:.3f} m"
+                f" ({drop_cm:.1f} cm)"
+            )
+        else:
+            print("Fall:   no free fall detected")
         print(f"Impact: {peak_g:.2f} G (Earth), n={samples}{flag}")
         print(f"Force:  {force_newtons:.2f} N")
         print(f"Mars Eq:{mars_gs:.2f} G")
@@ -214,11 +259,15 @@ class MarsRover:
         status_text = "STATUS: SAFE" if survived else "STATUS: FAIL"
 
         # Line 1: Peak: 22.3 N   (fits left of skull at x=110)
-        # Line 2: Limit: 30.0 N
+        # Line 2: 5.0cm <30N     (or Limit: 30.0 N if no free fall)
         # Line 3: STATUS: SAFE (or FAIL)
+        if fall_ms > 0:
+            line2 = f"{drop_cm:.1f}cm <{SAFE_FORCE_NEWTONS:.0f}N"
+        else:
+            line2 = f"Limit: {SAFE_FORCE_NEWTONS:.1f} N"
         self.update_display(
             f"Peak: {force_newtons:.1f} N",
-            f"Limit: {SAFE_FORCE_NEWTONS:.1f} N",
+            line2,
             status_text,
         )
 
@@ -270,8 +319,10 @@ class MarsRover:
             result = self.wait_for_descent()
             if result is None:
                 break
-            peak_g, clipped, samples = result
-            if not self.show_mission_status(peak_g, clipped, samples):
+            peak_g, clipped, samples, drop_m, fall_ms = result
+            if not self.show_mission_status(
+                peak_g, clipped, samples, drop_m, fall_ms
+            ):
                 break
 
 
