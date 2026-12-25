@@ -1,4 +1,4 @@
-# V15
+# V16
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -32,7 +32,7 @@ POST_TRIGGER_WAIT_MS = 60
 DRAIN_PASSES = 6
 DRAIN_INTERVAL_MS = 40
 CLIP_G = 15.8
-FREE_FALL_G = 0.35
+FREE_FALL_G = 0.60
 SAMPLE_S = 1.0 / 800.0
 
 
