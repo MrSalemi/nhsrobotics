@@ -351,7 +351,7 @@ def test_free_fall_height_estimated():
     if not res.ok or not res.finished:
         return 0, f"expected clean exit, got {res}"
 
-    expected = ("Peak: 24.0 N", "5.0cm <30N", "STATUS: SAFE")
+    expected = ("Peak: 24.0 N", "0.050m <30N", "STATUS: SAFE")
     lines = env.monitor.display_lines()
     if expected not in lines:
         return 0, f"expected free-fall OLED {expected}, got {lines}"

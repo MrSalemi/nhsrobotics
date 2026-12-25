@@ -1,4 +1,4 @@
-# V16
+# V17
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -287,10 +287,10 @@ class MarsRover:
         status_text = "STATUS: SAFE" if survived else "STATUS: FAIL"
 
         # Line 1: Peak: 22.3 N   (fits left of skull at x=110)
-        # Line 2: 5.0cm <30N     (or Limit: 30.0 N if no free fall)
+        # Line 2: 0.055m <30N    (or Limit: 30.0 N if no free fall)
         # Line 3: STATUS: SAFE (or FAIL)
         if fall_ms > 0:
-            line2 = f"{drop_cm:.1f}cm <{SAFE_FORCE_NEWTONS:.0f}N"
+            line2 = f"{drop_m:.3f}m <{SAFE_FORCE_NEWTONS:.0f}N"
         else:
             line2 = f"Limit: {SAFE_FORCE_NEWTONS:.1f} N"
         self.update_display(
