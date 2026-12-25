@@ -1,4 +1,4 @@
-# V13
+# V14
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -125,6 +125,7 @@ class MarsRover:
 
         last_blink = 0
         led_on = False
+        fall_start_ms = None
 
         while True:
             if self.alvik.get_touch_cancel():
@@ -140,12 +141,23 @@ class MarsRover:
                 last_blink = now
 
             current_g = self.get_g_force()
+            if current_g < FREE_FALL_G:
+                if fall_start_ms is None:
+                    fall_start_ms = now
+            elif current_g > 0.7 and current_g <= TOUCHDOWN_TRIGGER:
+                fall_start_ms = None
+
             if current_g > TOUCHDOWN_TRIGGER:
-                return self.measure_impact(current_g)
+                timer_fall_ms = (
+                    ticks_diff(now, fall_start_ms)
+                    if fall_start_ms is not None
+                    else 0.0
+                )
+                return self.measure_impact(current_g, timer_fall_ms)
 
             sleep_ms(2)
 
-    def measure_impact(self, initial_g):
+    def measure_impact(self, initial_g, timer_fall_ms=0.0):
         """State 2: Touchdown detected. Drain BMA400 FIFO for peak force."""
         print("Touchdown detected! Reading BMA400 FIFO...")
         self.set_color(1, 0, 1)  # Purple during capture
@@ -179,38 +191,44 @@ class MarsRover:
             if abs(ax) >= CLIP_G or abs(ay) >= CLIP_G or abs(az) >= CLIP_G:
                 clipped = True
 
-        drop_m, fall_ms = self._estimate_drop_height(frames, peak_idx)
+        drop_m, fall_ms = self._estimate_drop_height(
+            frames, peak_idx, timer_fall_ms
+        )
         self._print_waveform(frames, peak_idx)
         return max_g_seen, clipped, len(frames), drop_m, fall_ms
 
-    def _estimate_drop_height(self, frames, peak_idx):
-        """Estimate drop height from consecutive ~0 G frames before impact."""
-        if not frames:
+    def _estimate_drop_height(self, frames, peak_idx, timer_fall_ms=0.0):
+        """Estimate drop height from FIFO free-fall span or timer fallback."""
+        fall_ms = 0.0
+        if frames:
+            end_idx = None
+            for i in range(peak_idx, -1, -1):
+                x, y, z = frames[i]
+                if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
+                    end_idx = i
+                    break
+            if end_idx is not None:
+                first_ff = None
+                for i in range(end_idx + 1):
+                    x, y, z = frames[i]
+                    if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
+                        first_ff = i
+                        break
+                if first_ff is not None and first_ff > 0:
+                    fall_ms = (end_idx - first_ff + 1) * SAMPLE_S * 1000.0
+                elif timer_fall_ms > 0:
+                    fall_ms = timer_fall_ms
+                elif first_ff is not None:
+                    fall_ms = (end_idx - first_ff + 1) * SAMPLE_S * 1000.0
+
+        if fall_ms <= 0 and timer_fall_ms > 0:
+            fall_ms = timer_fall_ms
+        if fall_ms <= 0:
             return 0.0, 0.0
 
-        # Step back past the impact ramp into the free-fall region.
-        end_idx = None
-        for i in range(peak_idx, -1, -1):
-            x, y, z = frames[i]
-            if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
-                end_idx = i
-                break
-        if end_idx is None:
-            return 0.0, 0.0
-
-        # Count consecutive free-fall frames leading into touchdown.
-        start_idx = end_idx
-        while start_idx > 0:
-            x, y, z = frames[start_idx - 1]
-            if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
-                start_idx -= 1
-            else:
-                break
-
-        count = end_idx - start_idx + 1
-        fall_s = count * SAMPLE_S
+        fall_s = fall_ms / 1000.0
         drop_m = 0.5 * GRAVITY_EARTH * fall_s * fall_s
-        return drop_m, fall_s * 1000.0
+        return drop_m, fall_ms
 
     def _print_waveform(self, frames, peak_idx):
         """Print ~50 ms around the peak to the console for debugging."""
