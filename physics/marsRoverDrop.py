@@ -1,4 +1,4 @@
-# V14
+# V15
 # Physics Lab 05.06 Mars Rover Drop -- uses the external Qwiic BMA400
 # accelerometer (+/-16 G, 800 Hz, 1 KB FIFO). Never uses the built-in IMU.
 from arduino_alvik import ArduinoAlvik
@@ -198,7 +198,7 @@ class MarsRover:
         return max_g_seen, clipped, len(frames), drop_m, fall_ms
 
     def _estimate_drop_height(self, frames, peak_idx, timer_fall_ms=0.0):
-        """Estimate drop height from FIFO free-fall span or timer fallback."""
+        """Estimate drop height from contiguous ~0 G frames before impact."""
         fall_ms = 0.0
         if frames:
             end_idx = None
@@ -208,18 +208,28 @@ class MarsRover:
                     end_idx = i
                     break
             if end_idx is not None:
-                first_ff = None
-                for i in range(end_idx + 1):
+                # Walk backward across the continuous free-fall run only;
+                # allow a 1-sample wobble, never bridge a real 1 G pause.
+                start_idx = end_idx
+                blips = 0
+                i = end_idx - 1
+                while i >= 0:
                     x, y, z = frames[i]
                     if math.sqrt(x * x + y * y + z * z) < FREE_FALL_G:
-                        first_ff = i
-                        break
-                if first_ff is not None and first_ff > 0:
-                    fall_ms = (end_idx - first_ff + 1) * SAMPLE_S * 1000.0
+                        start_idx = i
+                        blips = 0
+                    else:
+                        blips += 1
+                        if blips > 1:
+                            break
+                    i -= 1
+
+                if start_idx > 0:
+                    fall_ms = (end_idx - start_idx + 1) * SAMPLE_S * 1000.0
                 elif timer_fall_ms > 0:
                     fall_ms = timer_fall_ms
-                elif first_ff is not None:
-                    fall_ms = (end_idx - first_ff + 1) * SAMPLE_S * 1000.0
+                else:
+                    fall_ms = (end_idx - start_idx + 1) * SAMPLE_S * 1000.0
 
         if fall_ms <= 0 and timer_fall_ms > 0:
             fall_ms = timer_fall_ms
